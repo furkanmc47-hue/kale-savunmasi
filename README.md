@@ -14,11 +14,16 @@ dalga dalga gelen koçbaşlarını, mancınıkları ve kuşatma kulelerini surla
 | Sağ tık / F | Mancınık: yavaş, alan hasarı |
 | Q | Kaynar yağ (mağazadan açılır) |
 | Tekerlek | Kamerayı yaklaştır / uzaklaştır |
+| 1 · 2 · 3 | Kışlada piyade / okçu / şövalye yetiştir |
+| C | Kamera: balista / kuşbakışı |
 | T · P · M | 2× hız · Duraklat · Ses |
 
 ## Neler var
 - 5 düşman türü: Koçbaşı, Balista, Mancınık, Kuşatma Kulesi, Büyük Mancınık. Yıkılınca harabeye dönüşürler.
 - Dalgalar arasında Cephanelik: onarım, balista/mancınık yükseltmeleri, otomatik taret balistaları, kaynar yağ, sur güçlendirme.
+- Kral sensin: menüde adını yaz, baş harfi tüm bayraklarda görünür; sarayın önünde tahtında oturur.
+- Sarayın arkasında surlarla çevrili bir şehir ve kışla. Yetiştirilen askerler kışladan çıkıp kaleden geçerek cepheye yürür, kuşatma makinelerini durdurup savaşır.
+- Düşman makineleri kırmızı bayraklı. İlerleme her dalga sonunda otomatik kaydedilir (Devam Et / Son dalgadan devam).
 - Parçacık efektleri (toz, duman, kıymık, su sıçraması, ateş), WebAudio ile üretilen sesler, en iyi dalga kaydı.
 
 ## Geliştirme

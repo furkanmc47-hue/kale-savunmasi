@@ -1,7 +1,8 @@
 // KALE SAVUNMASI — Three.js ile kuşatma savunma oyunu (Kenney Castle Kit modelleriyle)
 import * as THREE from 'three';
 import { loadAll, model } from './assets.js';
-import { buildWorld, place, CASTLE, MOAT, WALL_H } from './world.js';
+import { buildWorld, place, CASTLE, MOAT, WALL_H, setKingLetter } from './world.js';
+import { figure, animateFigure } from './units.js';
 import { Particles, sfx, audioInit, setMuted, muted } from './fx.js';
 
 const $ = id => document.getElementById(id);
@@ -23,15 +24,15 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 40
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 let W, fx;
-const enemies = [], projectiles = [], turrets = [], floaters = [];
+const enemies = [], projectiles = [], turrets = [], floaters = [], soldiers = [];
 
 // ---------------- Düşman türleri ----------------
 const TYPES = {
-  ram:       { name: 'Koçbaşı',        model: 'siege-ram',       dead: 'siege-ram-demolished',       hp: 70,  speed: 1.5,  reward: 12, kind: 'melee',  dps: 5,  r: 1.0, h: 0.6 },
-  ballista:  { name: 'Balista',        model: 'siege-ballista',  dead: 'siege-ballista-demolished',  hp: 40,  speed: 1.9,  reward: 10, kind: 'ranged', range: 14, reload: 2.6, dmg: 2,  proj: 'bolt', r: 0.8, h: 0.5 },
-  catapult:  { name: 'Mancınık',       model: 'siege-catapult',  dead: 'siege-catapult-demolished',  hp: 65,  speed: 1.2,  reward: 18, kind: 'ranged', range: 19, reload: 4.6, dmg: 5,  proj: 'rock', r: 0.9, h: 0.6, arm: 'catapult' },
-  tower:     { name: 'Kuşatma Kulesi', model: 'siege-tower',     dead: 'siege-tower-demolished',     hp: 190, speed: 0.75, reward: 30, kind: 'melee',  dps: 9,  r: 1.1, h: 1.3 },
-  trebuchet: { name: 'Büyük Mancınık', model: 'siege-trebuchet', dead: 'siege-trebuchet-demolished', hp: 115, speed: 0.6,  reward: 35, kind: 'ranged', range: 27, reload: 7.5, dmg: 11, proj: 'bigrock', r: 1.0, h: 0.9, arm: 'arm' }
+  ram:       { name: 'Koçbaşı',        model: 'siege-ram',       dead: 'siege-ram-demolished',       hp: 70,  speed: 1.5,  reward: 12, crew: 5, kind: 'melee',  dps: 5,  r: 1.0, h: 0.6 },
+  ballista:  { name: 'Balista',        model: 'siege-ballista',  dead: 'siege-ballista-demolished',  hp: 40,  speed: 1.9,  reward: 10, crew: 4, kind: 'ranged', range: 14, reload: 2.6, dmg: 2,  proj: 'bolt', r: 0.8, h: 0.5 },
+  catapult:  { name: 'Mancınık',       model: 'siege-catapult',  dead: 'siege-catapult-demolished',  hp: 65,  speed: 1.2,  reward: 18, crew: 4, kind: 'ranged', range: 19, reload: 4.6, dmg: 5,  proj: 'rock', r: 0.9, h: 0.6, arm: 'catapult' },
+  tower:     { name: 'Kuşatma Kulesi', model: 'siege-tower',     dead: 'siege-tower-demolished',     hp: 190, speed: 0.75, reward: 30, crew: 9, kind: 'melee',  dps: 9,  r: 1.1, h: 1.3 },
+  trebuchet: { name: 'Büyük Mancınık', model: 'siege-trebuchet', dead: 'siege-trebuchet-demolished', hp: 115, speed: 0.6,  reward: 35, crew: 5, kind: 'ranged', range: 27, reload: 7.5, dmg: 11, proj: 'bigrock', r: 1.0, h: 0.9, arm: 'arm' }
 };
 
 // ---------------- Oyun durumu ----------------
@@ -48,7 +49,7 @@ const S = {
   mode: 'loading', wave: 0, gold: 0, hp: 100, maxHp: 100, kills: 0, score: 0,
   up: {}, queue: [], spawnT: 0, waveActive: false, time: 0,
   bReload: 0, cReload: 0, oilCd: 0, shake: 0, aim: new THREE.Vector3(0, 0, 14), aimValid: true,
-  camYaw: 0, camDist: 6.2, mouseL: false, mouseR: false, best: +(localStorage.getItem('kale_best') || 0), speed: 1
+  camYaw: 0, camDist: 6.2, view: 0, trainQ: [], trainT: 0, king: localStorage.getItem('kale_king') || '', mouseL: false, mouseR: false, best: +(localStorage.getItem('kale_best') || 0), speed: 1
 };
 const U = id => S.up[id] || 0;
 const stats = () => ({
@@ -138,16 +139,16 @@ function fireOil() {
 
 // ---------------- Düşmanlar ----------------
 function hpBar() {
-  const mk = (c, cx) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: c, depthTest: false, transparent: true })); s.center.set(cx, 0.5); s.renderOrder = 10; return s; };
-  const g = new THREE.Group(); const bg = mk(0x1a1410, 0.5); bg.scale.set(1.24, 0.16, 1);
-  const fg = mk(0xe0412f, 0); fg.position.x = -0.6; fg.scale.set(1.2, 0.1, 1); g.add(bg, fg); g.userData.fg = fg; g.visible = false; return g;
+  const mk = (c, cx, ro) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: c, depthTest: false, depthWrite: false, transparent: true })); s.center.set(cx, 0.5); s.renderOrder = ro; return s; };
+  const g = new THREE.Group(); const bg = mk(0x1a1410, 0.5, 20); bg.scale.set(1.24, 0.16, 1);
+  const fg = mk(0xff4a35, 0, 21); fg.position.x = -0.6; fg.scale.set(1.2, 0.1, 1); g.add(bg, fg); g.userData.fg = fg; g.visible = false; return g;
 }
 function spawnEnemy(type) {
   const T = TYPES[type];
   const ang = rand(-1.0, 1.0), R = rand(44, 50);
   const pos = new THREE.Vector3(Math.sin(ang) * R, 0, Math.cos(ang) * R - 2);
   const obj = new THREE.Group(); obj.position.copy(pos); scene.add(obj);
-  const m = model(T.model); obj.add(m);
+  const m = model(T.model, true); obj.add(m);
   const hpMul = 1 + 0.1 * (S.wave - 1) + 0.006 * (S.wave - 1) ** 2;
   const e = { type, T, obj, m, pos: obj.position, hp: T.hp * hpMul, maxHp: T.hp * hpMul, alive: true, state: 'move', reload: rand(0.5, 1.5), vel: new THREE.Vector3(), wobble: rand(0, TAU) };
   e.wheels = []; m.traverse(o => { if (o.name === 'wheel') e.wheels.push(o); });
@@ -180,7 +181,7 @@ function damage(e, amt, quiet) {
 
 function kill(e) {
   e.alive = false; e.state = 'dead'; e.deadT = 0; e.bar.visible = false;
-  e.obj.remove(e.m); e.m = model(e.T.dead); e.obj.add(e.m);
+  e.obj.remove(e.m); e.m = model(e.T.dead, true); e.obj.add(e.m);
   const c = e.pos.clone().setY(0.6);
   fx.debris(c, 26); fx.dust(c, 18); fx.smoke(c, 12); fx.sparks(c, 10);
   sfx.crash(Math.min(1, 0.4 + 12 / (8 + camera.position.distanceTo(e.pos))));
@@ -228,7 +229,13 @@ function updateEnemies(dt) {
       continue;
     }
     const T = e.T;
-    if (e.state === 'move') {
+    // temas eden askerler: mürettebat onlarla dövüşür, makine durur
+    let foe = null;
+    for (const so of soldiers) if (so.alive && Math.hypot(so.pos.x - e.pos.x, so.pos.z - e.pos.z) < T.r + 0.6) { foe = so; break; }
+    e.engaged = !!foe;
+    if (foe) { foe.hurt = (foe.hurt || 0) + T.crew * dt; if (foe.hurt > 3) { hurtSoldier(foe, foe.hurt); foe.hurt = 0; } }
+    if (e.state === 'move' && e.engaged) { e.vel.set(0, 0, 0); }
+    else if (e.state === 'move') {
       const tgt = e.path[0];
       const d = tgt.clone().sub(e.pos).setY(0); const dist = d.length();
       if (dist < 0.15) { e.path.shift(); if (!e.path.length) { e.state = 'attack'; e.vel.set(0, 0, 0); } continue; }
@@ -252,7 +259,8 @@ function updateEnemies(dt) {
       const look = T.kind === 'melee' ? new THREE.Vector3(e.pos.x, 0, -1) : new THREE.Vector3(0, 0, 0);
       const yaw = faceYaw(look.x - e.pos.x, look.z - e.pos.z);
       let dy = yaw - e.obj.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.obj.rotation.y += dy * Math.min(1, dt * 3);
-      if (T.kind === 'melee') {
+      if (e.engaged) { /* mürettebat askerlerle uğraşıyor */ }
+      else if (T.kind === 'melee') {
         e.reload -= dt;
         if (e.ramNode) e.ramNode.position.x = e.ramNode.userData.x0 + Math.max(0, Math.sin(S.time * 4 + e.wobble)) * 0.35;
         if (e.reload <= 0) {
@@ -274,6 +282,105 @@ function updateEnemies(dt) {
     if (e.flash > 0) e.flash -= dt;
   }
 }
+
+// ---------------- Askerler ----------------
+const SOLDIERS = {
+  piyade:  { name: 'Piyade',  key: '1', cost: 35, time: 3, hp: 60,  dps: 9,  speed: 1.7, desc: 'Mızraklı; makineleri durdurur' },
+  okcu:    { name: 'Okçu',    key: '2', cost: 50, time: 4, hp: 32,  dmg: 8, rate: 1.3, range: 10, speed: 1.6, desc: 'Uzaktan ok atar' },
+  sovalye: { name: 'Şövalye', key: '3', cost: 90, time: 6, hp: 170, dps: 20, speed: 2.0, scale: 1.2, desc: 'Ağır zırhlı, güçlü' }
+};
+const ARMY_MAX = 14;
+const armySize = () => soldiers.filter(s => s.alive).length + S.trainQ.length;
+function train(kind) {
+  const D = SOLDIERS[kind];
+  if (S.gold < D.cost) { flashMsg('Yeterli altın yok'); return; }
+  if (armySize() >= ARMY_MAX) { flashMsg('Kışla dolu (en fazla ' + ARMY_MAX + ' asker)'); return; }
+  S.gold -= D.cost; S.trainQ.push(kind); sfx.coin(0.6); updateHud(); if (S.mode === 'shop') renderShop();
+}
+function spawnSoldier(kind) {
+  const D = SOLDIERS[kind], f = figure(kind);
+  f.scale.setScalar(D.scale || 1); f.position.copy(W.barracksDoor); scene.add(f);
+  const bar = hpBar(); bar.userData.fg.material.color.set(0x62d65a); bar.scale.setScalar(0.45); bar.position.y = 0.75; f.add(bar);
+  soldiers.push({ kind, D, f, pos: f.position, hp: D.hp, alive: true, path: W.soldierPath.map(v => v.clone()), cd: Math.random(), acc: 0, bar, t: Math.random() * 10, slot: soldiers.length });
+  sfx.horn && sfx.click();
+}
+function hurtSoldier(so, amt) {
+  if (!so.alive) return;
+  so.hp -= amt; so.bar.visible = true; so.bar.userData.fg.scale.x = 1.2 * clamp(so.hp / so.D.hp, 0, 1);
+  fx.emit(so.pos.clone().setY(0.3), 3, { color: [0xb8302a, 0x8a1f1a], speed: 1, up: 1.5, gravity: 8, life: 0.4, size: 0.05 });
+  if (so.hp <= 0) { so.alive = false; so.deadT = 0; so.bar.visible = false; sfx.hit(0.4); }
+}
+function rallyPoint(i) { const n = i % 7, r = Math.floor(i / 7); return new THREE.Vector3((n - 3) * 0.75, 0, MOAT.outer + 1.6 + r * 0.8); }
+function moveTo(so, target, dt, stopDist = 0.1) {
+  const d = target.clone().sub(so.pos).setY(0), L = d.length();
+  if (L <= stopDist) return true;
+  const step = Math.min(L - stopDist + 0.001, so.D.speed * dt);
+  so.pos.addScaledVector(d.multiplyScalar(1 / L), step);
+  so.f.rotation.y = Math.atan2(d.x, d.z);
+  return false;
+}
+function updateSoldiers(dt) {
+  if (S.trainQ.length) {
+    S.trainT += dt;
+    if (S.trainT >= SOLDIERS[S.trainQ[0]].time) { S.trainT = 0; spawnSoldier(S.trainQ.shift()); updateHud(); }
+  } else S.trainT = 0;
+  let idx = 0;
+  for (let i = soldiers.length - 1; i >= 0; i--) {
+    const so = soldiers[i];
+    if (!so.alive) {
+      so.deadT += dt; so.f.rotation.x = Math.max(-Math.PI / 2, so.f.rotation.x - dt * 5);
+      if (so.deadT > 3) so.pos.y -= dt * 0.3;
+      if (so.deadT > 4.5) { scene.remove(so.f); soldiers.splice(i, 1); }
+    }
+  }
+  for (const so of soldiers) {
+    if (!so.alive) continue;
+    so.t += dt; let moving = false, attacking = false;
+    if (so.path.length) {
+      moving = true; if (moveTo(so, so.path[0], dt)) so.path.shift();
+    } else {
+      // en yakın düşman
+      let tgt = null, bd = 1e9;
+      for (const e of enemies) { if (!e.alive || e.pos.z < MOAT.outer - 1.2) continue; const d = e.pos.distanceToSquared(so.pos); if (d < bd) { bd = d; tgt = e; } }
+      if (tgt) {
+        const dist = Math.sqrt(bd);
+        if (so.kind === 'okcu') {
+          if (dist > so.D.range) { moving = true; moveTo(so, tgt.pos, dt, so.D.range * 0.9); }
+          else {
+            attacking = true; so.f.rotation.y = Math.atan2(tgt.pos.x - so.pos.x, tgt.pos.z - so.pos.z);
+            so.cd -= dt;
+            if (so.cd <= 0) {
+              so.cd = so.D.rate;
+              const from = so.pos.clone().setY(0.4), tt = Math.max(0.3, dist / 18);
+              const to = tgt.pos.clone().addScaledVector(tgt.vel, tt).setY(tgt.T.h);
+              spawnProj({ kind: 'bolt', owner: 'p', pos: from, vel: solveVel(from, to, tt), mesh: makeBolt(0.35), dmg: so.D.dmg, tmax: tt + 1 });
+              sfx.arrow(0.35);
+            }
+          }
+        } else {
+          const away = so.pos.clone().sub(tgt.pos).setY(0); if (away.lengthSq() < 1e-4) away.set(Math.random() - 0.5, 0, 1);
+          const spot = tgt.pos.clone().add(away.setLength(tgt.T.r + 0.35));
+          if (!moveTo(so, spot, dt, 0.08)) moving = true;
+          else {
+            attacking = true; so.f.rotation.y = Math.atan2(tgt.pos.x - so.pos.x, tgt.pos.z - so.pos.z);
+            so.acc += so.D.dps * dt; so.cd -= dt;
+            if (so.cd <= 0) { so.cd = 0.77; if (so.acc > 0) { damage(tgt, so.acc, true); so.acc = 0; fx.sparks(tgt.pos.clone().setY(0.4).addScaledVector(away.normalize(), tgt.T.r * 0.7), 3); if (Math.random() < 0.5) sfx.hit(0.25); } }
+          }
+        }
+      } else if (!moveTo(so, rallyPoint(idx), dt)) moving = true;
+      else so.f.rotation.y += (0 - so.f.rotation.y) * Math.min(1, dt * 4);
+      idx++;
+    }
+    // birbirinin içine girmesinler
+    for (const o of soldiers) {
+      if (o === so || !o.alive) continue;
+      const dx = so.pos.x - o.pos.x, dz = so.pos.z - o.pos.z, dd = dx * dx + dz * dz;
+      if (dd < 0.12 && dd > 1e-5) { const k = (0.35 - Math.sqrt(dd)) * 2 * dt / Math.sqrt(dd); so.pos.x += dx * k; so.pos.z += dz * k; }
+    }
+    animateFigure(so.f, so.t, moving, attacking);
+  }
+}
+function flashMsg(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(flashMsg.t); flashMsg.t = setTimeout(() => el.classList.remove('show'), 1600); sfx.bad && sfx.click(); }
 
 // ---------------- Taretler ----------------
 function rebuildTurrets() {
@@ -311,7 +418,7 @@ const inMoat = p => {
   const ax = Math.abs(p.x), zz = p.z;
   const outer = ax < 5 + MOAT.outer && zz < MOAT.outer && zz > CASTLE.z0 - MOAT.outer;
   const inner = ax < 5 + MOAT.inner && zz < MOAT.inner && zz > CASTLE.z0 - MOAT.inner;
-  return outer && !inner && !(ax < 0.75 && zz > 0);
+  return outer && !inner && !(ax < 0.75 && (zz > 0 || zz < CASTLE.z0));
 };
 function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -433,18 +540,65 @@ function updateHud() {
   $('hpText').textContent = `${Math.ceil(S.hp)} / ${S.maxHp}`;
   $('hpFill').classList.toggle('low', S.hp / S.maxHp < 0.3);
   $('oilCard').style.display = U('oil') ? '' : 'none';
+  $('armyCount').textContent = `${soldiers.filter(s => s.alive).length} / ${ARMY_MAX}`;
+  $('trainQ').textContent = S.trainQ.length ? 'Eğitimde: ' + S.trainQ.map(k => SOLDIERS[k].name).join(', ') : 'Kışla boş';
+  for (const b of document.querySelectorAll('[data-train]')) b.disabled = S.gold < SOLDIERS[b.dataset.train].cost || armySize() >= ARMY_MAX;
 }
 function updateWeaponHud() {
   const st = stats();
   $('bBar').style.width = (100 * (1 - S.bReload / st.bRel)) + '%';
   $('cBar').style.width = (100 * (1 - S.cReload / st.cRel)) + '%';
   $('bCard').classList.toggle('ready', S.bReload <= 0); $('cCard').classList.toggle('ready', S.cReload <= 0);
+  $('trainBar').style.width = S.trainQ.length ? (100 * S.trainT / SOLDIERS[S.trainQ[0]].time) + '%' : '0%';
   if (U('oil')) { $('oBar').style.width = (100 * (1 - S.oilCd / st.oilCd)) + '%'; $('oilCard').classList.toggle('ready', S.oilCd <= 0); }
 }
 function openShop() {
-  S.mode = 'shop'; showOnly('shop'); renderShop();
+  S.mode = 'shop'; showOnly('shop'); renderShop(); saveGame();
+}
+// ---------------- Kayıt ----------------
+const SAVE_KEY = 'kale_save_v1';
+function saveGame() {
+  const data = { wave: S.wave, gold: S.gold, hp: S.hp, maxHp: S.maxHp, kills: S.kills, score: S.score, up: S.up,
+    army: soldiers.filter(s => s.alive).map(s => s.kind).concat(S.trainQ) };
+  localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+}
+function readSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; } }
+function loadGame() {
+  const d = readSave(); if (!d) return false;
+  resetGame();
+  Object.assign(S, { wave: d.wave, gold: d.gold, hp: Math.max(1, d.hp), maxHp: d.maxHp, kills: d.kills, score: d.score, up: d.up || {} });
+  rebuildTurrets();
+  for (const k of d.army || []) { spawnSoldier(k); const so = soldiers[soldiers.length - 1]; so.path = []; so.pos.copy(rallyPoint(soldiers.length - 1)); }
+  updateHud(); openShop(); return true;
+}
+function refreshMenu() {
+  const d = readSave();
+  $('continueBtn').style.display = d ? '' : 'none';
+  if (d) $('continueBtn').textContent = `Devam Et (${d.wave + 1}. dalga)`;
+  $('menuBest').textContent = S.best;
+}
+function applyKing() {
+  const raw = ($('kingName').value || '').trim().slice(0, 16);
+  S.king = raw || 'Arslan';
+  localStorage.setItem('kale_king', S.king);
+  const ch = S.king[0].toLocaleUpperCase('tr-TR');
+  setKingLetter(ch);
+  W.kingLabel.userData.set('Kral ' + S.king);
+  $('kingChip').textContent = '👑 Kral ' + S.king;
+}
+function renderArmyShop() {
+  const box = $('shopArmy'); box.innerHTML = '';
+  for (const [k, D] of Object.entries(SOLDIERS)) {
+    const b = document.createElement('button'); b.className = 'card small';
+    b.disabled = S.gold < D.cost || armySize() >= ARMY_MAX;
+    b.innerHTML = `<div class="cName">${D.key} · ${D.name}</div><div class="cDesc">${D.desc} · ${D.time} sn</div><div class="cCost">🪙 ${D.cost}</div>`;
+    b.onclick = () => { train(k); saveGame(); };
+    box.appendChild(b);
+  }
+  $('shopArmyCount').textContent = `${armySize()} / ${ARMY_MAX}`;
 }
 function renderShop() {
+  renderArmyShop();
   $('shopGold').textContent = S.gold; $('shopWave').textContent = S.wave + 1;
   $('shopHp').textContent = `${Math.ceil(S.hp)} / ${S.maxHp}`;
   const list = $('shopList'); list.innerHTML = '';
@@ -456,7 +610,7 @@ function renderShop() {
     d.innerHTML = `<div class="cName">${name}</div><div class="cDesc">${desc}</div>` +
       (max ? `<div class="pips">${Array.from({ length: max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div>` : '<div class="pips"></div>') +
       `<div class="cCost">${maxed ? 'EN ÜST SEVİYE' : '🪙 ' + cost}</div>`;
-    d.onclick = () => { if (S.gold < cost) return; S.gold -= cost; onBuy(); sfx.coin(); renderShop(); updateHud(); };
+    d.onclick = () => { if (S.gold < cost) return; S.gold -= cost; onBuy(); sfx.coin(); renderShop(); updateHud(); saveGame(); };
     list.appendChild(d);
   };
   card('Onarım', 'Surları 30 dayanıklılık onar', 0, 0, repairCost, S.hp < S.maxHp, () => { S.hp = Math.min(S.maxHp, S.hp + 30); });
@@ -470,6 +624,8 @@ function gameOver() {
   S.mode = 'over'; sfx.bad();
   for (let i = 0; i < 6; i++) setTimeout(() => { fx.dust(new THREE.Vector3(rand(-4, 4), 1, 0.5), 20); fx.debris(new THREE.Vector3(rand(-4, 4), 1.2, 0.4), 16, [0xd9b48a, 0xc49a70]); sfx.crash(0.6); }, i * 180);
   if (S.wave - 1 > S.best) { S.best = S.wave - 1; localStorage.setItem('kale_best', S.best); }
+  $('overSub').textContent = `Kral ${S.king}'in surları yıkıldı, düşman avluya girdi.`;
+  const sv = readSave(); $('retryBtn').style.display = sv ? '' : 'none'; if (sv) $('retryBtn').textContent = `${sv.wave + 1}. dalgadan devam`;
   $('oWave').textContent = S.wave; $('oKills').textContent = S.kills; $('oScore').textContent = S.score; $('oBest').textContent = S.best;
   setTimeout(() => showOnly('over'), 1400);
 }
@@ -477,7 +633,8 @@ function resetGame() {
   for (const e of enemies) scene.remove(e.obj); enemies.length = 0;
   for (const p of projectiles) scene.remove(p.mesh); projectiles.length = 0;
   for (const t of turrets) scene.remove(t.m); turrets.length = 0;
-  Object.assign(S, { wave: 0, gold: 60, hp: 100, maxHp: 100, kills: 0, score: 0, up: {}, queue: [], waveActive: false, bReload: 0, cReload: 0, oilCd: 0 });
+  for (const so of soldiers) scene.remove(so.f); soldiers.length = 0;
+  Object.assign(S, { trainQ: [], trainT: 0,  wave: 0, gold: 60, hp: 100, maxHp: 100, kills: 0, score: 0, up: {}, queue: [], waveActive: false, bReload: 0, cReload: 0, oilCd: 0 });
   updateHud();
 }
 
@@ -502,16 +659,28 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') { setMuted(!muted); $('muteBtn').textContent = muted ? '🔇' : '🔊'; }
   if ((e.code === 'KeyP' || e.code === 'Escape') && (S.mode === 'play' || S.mode === 'paused')) togglePause();
   if (e.code === 'Enter' && S.mode === 'shop') $('nextBtn').click();
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if ((S.mode === 'play' || S.mode === 'shop') && ['Digit1', 'Digit2', 'Digit3'].includes(e.code)) train(['piyade', 'okcu', 'sovalye'][+e.code.slice(5) - 1]);
+  if (e.code === 'KeyC' && S.mode === 'play') S.view = (S.view + 1) % 2;
   if (e.code === 'KeyT' && S.mode === 'play') { S.speed = S.speed === 1 ? 2 : 1; $('speedTag').style.display = S.speed > 1 ? '' : 'none'; }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 function togglePause() { if (S.mode === 'play') { S.mode = 'paused'; showOnly('pause'); } else { S.mode = 'play'; showOnly(null); } }
 
-$('playBtn').onclick = () => { audioInit(); sfx.click(); resetGame(); startWave(); };
+$('playBtn').onclick = () => {
+  audioInit(); sfx.click();
+  if (readSave() && !confirmNew()) return;
+  localStorage.removeItem(SAVE_KEY); applyKing(); resetGame(); startWave();
+};
+function confirmNew() { const b = $('playBtn'); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = 'Yeni Oyun'; return true; } b.dataset.sure = 1; b.textContent = 'Kayıt silinecek — emin misin?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Yeni Oyun'; }, 3000); return false; }
+$('continueBtn').onclick = () => { audioInit(); sfx.click(); applyKing(); loadGame(); };
+$('retryBtn').onclick = () => { sfx.click(); loadGame(); };
 $('nextBtn').onclick = () => { sfx.click(); startWave(); };
-$('againBtn').onclick = () => { sfx.click(); resetGame(); startWave(); };
+$('againBtn').onclick = () => { sfx.click(); localStorage.removeItem(SAVE_KEY); resetGame(); startWave(); };
 $('resumeBtn').onclick = () => togglePause();
-$('quitBtn').onclick = () => { resetGame(); S.mode = 'menu'; showOnly('menu'); $('menuBest').textContent = S.best; };
+$('quitBtn').onclick = () => { resetGame(); S.mode = 'menu'; showOnly('menu'); refreshMenu(); };
+$('overMenuBtn').onclick = () => { resetGame(); S.mode = 'menu'; showOnly('menu'); refreshMenu(); };
+for (const b of document.querySelectorAll('[data-train]')) b.onclick = () => train(b.dataset.train);
 $('muteBtn').onclick = () => { setMuted(!muted); $('muteBtn').textContent = muted ? '🔇' : '🔊'; };
 
 // ---------------- Kamera ve nişan ----------------
@@ -550,7 +719,12 @@ function updateCamera(dt) {
   const sin = Math.sin(yaw), cos = Math.cos(yaw), dist = S.camDist;
   if (S.mode === 'menu' || S.mode === 'loading') {
     const a = S.time * 0.08;
-    camera.position.set(Math.sin(a) * 27, 12, Math.cos(a) * 27 - 5); camera.lookAt(0, 1.5, -5); return;
+    camera.position.set(Math.sin(a) * 40, 19, Math.cos(a) * 40 - 14); camera.lookAt(0, 1, -12); return;
+  }
+  if (S.view === 1) {
+    const want = new THREE.Vector3(0, 21, -36);
+    camera.position.lerp(want, Math.min(1, dt * 3)); camera.lookAt(0, 0, 2);
+    return;
   }
   camera.position.set(from.x - sin * dist, from.y + 1.6 + dist * 0.42, from.z - cos * dist);
   camera.lookAt(from.x + sin * 14, 0, from.z + cos * 14);
@@ -580,7 +754,7 @@ function step(dt) {
       updateWave(dt);
       if (S.shopT > 0 && !S.waveActive) { S.shopT -= dt; if (S.shopT <= 0) openShop(); }
     }
-    updateEnemies(dt); updateTurrets(dt); updateProjectiles(dt); updateRings(dt);
+    updateEnemies(dt); updateSoldiers(dt); updateTurrets(dt); updateProjectiles(dt); updateRings(dt);
     if (pBallista.userData.arrow) pBallista.userData.arrow.visible = S.bReload < st.bRel * 0.4;
     if (S.recoil > 0) { S.recoil = Math.max(0, S.recoil - dt * 5); pBallista.children[0].position.x = -S.recoil * 0.12; }
     if (pCatapult.userData.swing > 0 && pCatapult.userData.arm) {
@@ -605,9 +779,12 @@ loadAll(p => ($('loadBar').style.width = (p * 100) + '%')).then(() => {
   W = buildWorld(scene); fx = new Particles(scene); setupPlayer();
   $('loading').classList.add('hide'); setTimeout(() => $('loading').classList.add('gone'), 700); $('menuBest').textContent = S.best;
   S.mode = 'menu'; showOnly('menu'); resetGame();
+  $('kingName').value = S.king; applyKing(); refreshMenu();
   // test/ekran görüntüsü kipi: #shot
   if (location.hash.includes('shot')) {
     resetGame(); startWave(); S.gold = 999; S.up = { turret: 2, oil: 1 }; rebuildTurrets(); updateHud();
+    for (const k of ['piyade', 'piyade', 'piyade', 'okcu', 'okcu', 'sovalye']) spawnSoldier(k);
+    if (location.hash.includes('view')) S.view = 1;
     const types = ['ram', 'ballista', 'catapult', 'tower', 'trebuchet'];
     for (let i = 0; i < 9; i++) { const e = spawnEnemy(types[i % 5]); e.pos.z = rand(8, 26); e.pos.x = rand(-12, 12); }
     if (location.hash.includes('shop')) { S.mode = 'shop'; S.waveActive = false; openShop(); }

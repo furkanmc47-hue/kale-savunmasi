@@ -78,6 +78,23 @@
   .cCost { font-size:15px; color:var(--gold); }
   .row { display:flex; gap:22px; justify-content:center; font-size:17px; }
   .row b { color:var(--gold); }
+  #army { position:absolute; bottom:16px; left:16px; width:250px; pointer-events:auto; font-size:13px; }
+  #army .t { display:flex; justify-content:space-between; font-size:15px; margin-bottom:6px; }
+  #army .t b { color:var(--gold); }
+  #army .btns { display:flex; gap:5px; margin-bottom:6px; }
+  #army button { flex:1; font-size:12px; padding:6px 4px; line-height:1.25; border-radius:7px; }
+  #army .rb { height:5px; background:#3a2f22; border-radius:3px; overflow:hidden; }
+  #trainBar { height:100%; width:0; background:linear-gradient(90deg,#4c9a37,#8fd36a); }
+  #trainQ { font-size:11px; opacity:.8; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #kingChip { color:#ffe6a8; }
+  #toast { position:fixed; top:84px; left:50%; transform:translateX(-50%); opacity:0; transition:opacity .25s; pointer-events:none; color:#ffb0a0; }
+  #toast.show { opacity:1; }
+  .kingRow { margin:4px 0 14px; font-size:16px; }
+  .kingRow input { font-family:inherit; font-size:18px; padding:7px 12px; border-radius:8px; border:1px solid var(--edge); background:#2a1d14; color:var(--ink); width:220px; text-align:center; }
+  .kingRow input:focus { outline:2px solid #e8c27a; }
+  #shopArmy { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:8px 0 18px; }
+  .card.small { min-height:84px; }
+  .sect { text-align:left; font-size:15px; color:#ffe6a8; margin-top:4px; display:flex; justify-content:space-between; }
   .credit { position:fixed; bottom:8px; left:12px; font-size:11px; opacity:.5; pointer-events:none; }
 </style>
 </head>
@@ -101,11 +118,22 @@
     <div class="wcard" id="cCard"><div class="k">SAĞ TIK / F</div><div class="n">Mancınık</div><div class="rb"><div id="cBar"></div></div></div>
     <div class="wcard" id="oilCard" style="display:none"><div class="k">Q</div><div class="n">Kaynar Yağ</div><div class="rb"><div id="oBar"></div></div></div>
   </div>
-  <div id="help" class="chip">Fare: nişan · Tekerlek: yakınlaş<br>T: 2× hız · P: duraklat · M: ses</div>
-  <div id="tools"><button id="muteBtn" class="chip" title="Ses (M)">🔊</button></div>
+  <div id="help" class="chip">Fare: nişan · Tekerlek: yakınlaş · C: kamera<br>1 2 3: asker · T: 2× hız · P: duraklat · M: ses</div>
+  <div id="army" class="chip">
+    <div class="t"><span>⚔️ Kışla</span><span>Ordu <b id="armyCount">0 / 14</b></span></div>
+    <div class="btns">
+      <button data-train="piyade">1 · Piyade<br>🪙35</button>
+      <button data-train="okcu">2 · Okçu<br>🪙50</button>
+      <button data-train="sovalye">3 · Şövalye<br>🪙90</button>
+    </div>
+    <div class="rb"><div id="trainBar"></div></div>
+    <div id="trainQ">Kışla boş</div>
+  </div>
+  <div id="tools"><div class="chip" id="kingChip">👑 Kral</div><button id="muteBtn" class="chip" title="Ses (M)">🔊</button></div>
   <div id="speedTag" style="display:none">⏩ 2× hız</div>
 </div>
 
+<div id="toast" class="chip"></div>
 <div id="banner"><div id="bTitle"></div><div id="bSub"></div></div>
 
 <div id="menu" class="overlay">
@@ -117,12 +145,18 @@
       <span><kbd>Sol tık</kbd> / <kbd>Boşluk</kbd></span><span>Balista: hızlı, tek hedef</span>
       <span><kbd>Sağ tık</kbd> / <kbd>F</kbd></span><span>Mancınık: yavaş, alan hasarı</span>
       <span><kbd>Q</kbd></span><span>Kaynar yağ (mağazadan açılır)</span>
+      <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>Kışlada piyade / okçu / şövalye yetiştir</span>
+      <span><kbd>C</kbd></span><span>Kamera: balista / kuşbakışı</span>
       <span><kbd>Tekerlek</kbd></span><span>Kamerayı yaklaştır / uzaklaştır</span>
       <span><kbd>T</kbd> · <kbd>P</kbd> · <kbd>M</kbd></span><span>2× hız · Duraklat · Ses</span>
     </div>
     <div class="enemies"><span>🐏 Koçbaşı kapıyı döver</span><span>🏹 Balista uzaktan oklar</span><span>🪨 Mancınık taş fırlatır</span><span>🏰 Kuşatma kulesi sura dayanır</span><span>⚖️ Büyük mancınık çok uzaktan vurur</span></div>
-    <button id="playBtn" class="big">Savaşa Başla</button>
-    <div class="sub" style="margin:14px 0 0;font-size:14px">En iyi: <span id="menuBest">0</span>. dalga</div>
+    <div class="kingRow">👑 Kralın adı: <input id="kingName" maxlength="16" placeholder="Arslan" spellcheck="false"></div>
+    <div style="display:flex;gap:10px;justify-content:center">
+      <button id="continueBtn" class="big" style="display:none">Devam Et</button>
+      <button id="playBtn" class="big">Yeni Oyun</button>
+    </div>
+    <div class="sub" style="margin:14px 0 0;font-size:14px">İlerleme her dalga sonunda otomatik kaydedilir · En iyi: <span id="menuBest">0</span>. dalga</div>
   </div>
 </div>
 
@@ -131,6 +165,8 @@
     <h2>Cephanelik</h2>
     <div class="row"><span>🪙 Altın: <b id="shopGold">0</b></span><span>🏰 Sur: <b id="shopHp">0</b></span></div>
     <div id="shopList"></div>
+    <div class="sect"><span>⚔️ Kışla — asker yetiştir (dalga başlayınca eğitilir)</span><span>Ordu <b id="shopArmyCount">0</b></span></div>
+    <div id="shopArmy"></div>
     <button id="nextBtn" class="big"><span id="shopWave">2</span>. Dalgayı Başlat ⚔️</button>
     <div class="sub" style="margin:10px 0 0;font-size:13px">Enter ile de başlatabilirsin</div>
   </div>
@@ -139,9 +175,13 @@
 <div id="over" class="overlay">
   <div class="panel">
     <h2>Kale Düştü!</h2>
-    <div class="sub">Surlar yıkıldı, düşman avluya girdi.</div>
+    <div class="sub" id="overSub">Surlar yıkıldı, düşman avluya girdi.</div>
     <div class="row" style="margin-bottom:20px"><span>Dalga <b id="oWave">0</b></span><span>Yıkılan makine <b id="oKills">0</b></span><span>Puan <b id="oScore">0</b></span><span>En iyi <b id="oBest">0</b></span></div>
-    <button id="againBtn" class="big">Yeniden Dene</button>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <button id="retryBtn" class="big">Son dalgadan devam</button>
+      <button id="againBtn" class="big">Yeni Oyun</button>
+      <button id="overMenuBtn" class="ghost">Ana Menü</button>
+    </div>
   </div>
 </div>
 
