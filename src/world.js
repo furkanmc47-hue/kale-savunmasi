@@ -32,7 +32,30 @@ export function place(parent, name, x, y, z, ry = 0, s = 1) {
   const m = model(name);
   m.position.set(x, y, z); m.rotation.y = ry;
   if (typeof s === 'number') m.scale.setScalar(s); else m.scale.set(s[0], s[1], s[2]);
-  parent.add(m); return m;
+  parent.add(m);
+  // yürüyen kral için çarpışma kutusu (yalnız zemindeki parçalar)
+  if (y < 0.05) {
+    const k = typeof s === 'number' ? s : s[0];
+    let h = 0;
+    if (/^(wall|tower-square|tower-base|wall-corner)/.test(name) && name !== 'wall-doorway') h = 0.5 * k;
+    else if (name === 'tower-hexagon-base' || name === 'tower-slant-roof') h = 0.45 * k;
+    else if (name.startsWith('rocks')) h = 0.45 * k;
+    else if (name === 'tree-large' || name === 'tree-small') h = 0.2 * k;
+    if (h) addCollider(x, z, h);
+  }
+  return m;
+}
+const colliders = [];
+export function addCollider(x, z, h) { colliders.push([x - h, x + h, z - h, z + h]); }
+// (x, z) noktasında r yarıçaplı bir yürüyen engele çarpar mı?
+export function blocked(x, z, r) {
+  if (Math.abs(x) > 70 || z > 60 || z < -70) return true;
+  const mo = MOAT.outer, mi = MOAT.inner, ax = Math.abs(x);
+  const inOuter = ax < 5 + mo + r && z < mo + r && z > CASTLE.z0 - mo - r;
+  const inInner = ax < 5 + mi - r && z < mi - r && z > CASTLE.z0 - mi + r;
+  if (inOuter && !inInner && ax > 0.6) return true; // hendek (köprüler hariç)
+  for (const c of colliders) if (x > c[0] - r && x < c[1] + r && z > c[2] - r && z < c[3] + r) return true;
+  return false;
 }
 
 // Bir kuleyi alttan üste parça parça dizer
@@ -139,6 +162,7 @@ export function buildWorld(scene) {
   const goldM = new THREE.MeshStandardMaterial({ color: 0xe8b830, roughness: 0.4, metalness: 0.5 });
   const throne = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.62, 0.08), goldM); throne.position.set(0, 0.43, -7.55); throne.castShadow = true; g.add(throne);
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.3), goldM); seat.position.set(0, 0.3, -7.42); g.add(seat);
+  addCollider(0, -7.35, 0.42);
   const king = figure('kral'); king.position.set(0, 0.12, -7.3); king.scale.setScalar(1.5); g.add(king);
   const kingLabel = label('Kral'); kingLabel.position.set(0, 1.35, -7.3); g.add(kingLabel);
   tower(g, -3.2, -8.6, ['tower-hexagon-base', 'tower-hexagon-mid']);
@@ -153,6 +177,7 @@ export function buildWorld(scene) {
   place(g, 'stairs-stone', -4.3, 0, -1.6, 0, 1);
   place(g, 'stairs-stone', 4.3, 0, -1.6, Math.PI, 1);
 
+  addCollider(2.4, -3.4, 0.75); // avludaki mancınık
   // Oyuncunun balistası: kapı üstünde
   const ballistaPos = new THREE.Vector3(0, WALL_H, z1 - 0.05);
   // Avludaki mancınık
@@ -194,6 +219,7 @@ export function buildWorld(scene) {
 }
 
 // ---------------- Şehir (sarayın arkasında) ----------------
+const rand2 = (a, b) => a + Math.random() * (b - a);
 function buildCity(g) {
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pick = a => a[Math.floor(rnd() * a.length)];
@@ -250,7 +276,11 @@ function buildCity(g) {
   const soldierPath = [
     [bx - 1.6, bz], [1.1, bz], [0, -14], [0, z0 - MOAT.outer - 0.2], [0, z0 + 0.3], [-1.8, z0 + 1.1], [-1.8, -1.6], [-0.35, -0.7], [0, 0.6], [0, MOAT.outer + 0.4]
   ].map(([x, z]) => new THREE.Vector3(x, 0, z));
-  return { barracksDoor, soldierPath };
+  // köylülerin dolaştığı sokak noktaları
+  const streets = [];
+  for (let z = -13.8; z > -33; z -= 1.6) streets.push(new THREE.Vector3(rand2(-0.6, 0.6), 0, z));
+  for (let x = -14; x <= 14; x += 1.6) if (Math.abs(x) > 2.8) streets.push(new THREE.Vector3(x, 0, -21 + rand2(-0.5, 0.5)));
+  return { barracksDoor, soldierPath, streets };
 }
 
 // ---------------- Dış sur: şehri ve kaleyi çevreler ----------------

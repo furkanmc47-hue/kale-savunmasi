@@ -1,7 +1,7 @@
 // KALE SAVUNMASI — Three.js ile kuşatma savunma oyunu (Kenney Castle Kit modelleriyle)
 import * as THREE from 'three';
 import { loadAll, model } from './assets.js';
-import { buildWorld, place, CASTLE, MOAT, WALL_H, setKingLetter } from './world.js';
+import { buildWorld, place, CASTLE, MOAT, WALL_H, setKingLetter, blocked } from './world.js';
 import { figure, animateFigure } from './units.js';
 import { Particles, sfx, audioInit, setMuted, muted } from './fx.js';
 
@@ -382,6 +382,77 @@ function updateSoldiers(dt) {
 }
 function flashMsg(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(flashMsg.t); flashMsg.t = setTimeout(() => el.classList.remove('show'), 1600); sfx.bad && sfx.click(); }
 
+// ---------------- Kral olarak gezme ----------------
+const KC = { yaw: Math.PI, t: 0, dist: 3.4 };
+const THRONE = new THREE.Vector3(0, 0.12, -7.3);
+function enterWalk() {
+  if (S.walk || !(S.mode === 'play' || S.mode === 'shop')) return;
+  S.walk = true; const k = W.king;
+  k.scale.setScalar(1.25); k.position.set(0, 0, -6.55); W.kingLabel.scale.set(1.3, 0.24, 1); KC.yaw = 0; k.rotation.y = 0;
+  if (S.mode === 'shop') showOnly(null);
+  $('hud').classList.add('walking'); sfx.click();
+  if (S.mode === 'play' && S.waveActive) flashMsg('Kral surlardan indi — balista sahipsiz!');
+}
+function exitWalk() {
+  if (!S.walk) return;
+  S.walk = false; const k = W.king;
+  k.scale.setScalar(1.5); k.position.copy(THRONE); k.rotation.set(0, 0, 0);
+  W.kingLabel.position.set(0, 1.35, -7.3); W.kingLabel.scale.set(2.4, 0.45, 1);
+  $('hud').classList.remove('walking'); $('prompt').classList.remove('show');
+  if (S.mode === 'shop') showOnly('shop');
+}
+function updateKing(dt) {
+  const k = W.king; KC.t += dt;
+  const fw = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  const turn = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0);
+  KC.yaw += turn * dt * 2.6;
+  const spd = (keys.ShiftLeft || keys.ShiftRight ? 3.6 : 1.9) * (fw < 0 ? 0.6 : 1) * fw;
+  const dx = Math.sin(KC.yaw) * spd * dt, dz = Math.cos(KC.yaw) * spd * dt;
+  if (!blocked(k.position.x + dx, k.position.z, 0.17)) k.position.x += dx;
+  if (!blocked(k.position.x, k.position.z + dz, 0.17)) k.position.z += dz;
+  // köprü/sur üstü yok: kral hep zeminde
+  k.rotation.y = KC.yaw;
+  animateFigure(k, KC.t, fw !== 0 || turn !== 0, false);
+  W.kingLabel.position.set(k.position.x, k.position.y + 1.2, k.position.z);
+  // yakındaki yerler
+  let tip = '';
+  if (k.position.distanceTo(new THREE.Vector3(0, 0, -6.9)) < 1.1) tip = 'E — Tahtına otur';
+  else if (k.position.distanceTo(W.barracksDoor) < 2.2) tip = '1 · 2 · 3 — Kışlada asker yetiştir';
+  else if (Math.abs(k.position.x) < 1 && Math.abs(k.position.z + 21) < 1.6) tip = 'Meydan — halk seni selamlıyor!';
+  $('prompt').textContent = tip; $('prompt').classList.toggle('show', !!tip);
+}
+
+// ---------------- Köylüler ----------------
+const villagers = [];
+function spawnVillagers(n) {
+  const cols = [0x8a6a44, 0x6f7f3a, 0x8a3a2e, 0x5a6a8a, 0xa08850, 0x7a4f7a, 0x9a6a3a];
+  for (let i = 0; i < n; i++) {
+    const f = figure('koylu', cols[i % cols.length]); const p = W.streets[Math.floor(Math.random() * W.streets.length)];
+    f.position.copy(p); f.scale.setScalar(rand(0.9, 1.05)); scene.add(f);
+    villagers.push({ f, path: [], wait: rand(0, 3), t: rand(0, 9), spd: rand(0.6, 0.9) });
+  }
+}
+const onMain = p => Math.abs(p.x) < 1.2;
+function updateVillagers(dt) {
+  for (const v of villagers) {
+    v.t += dt; let moving = false;
+    if (v.wait > 0) { v.wait -= dt; }
+    else if (!v.path.length) {
+      const to = W.streets[Math.floor(Math.random() * W.streets.length)];
+      // farklı caddeye geçecekse önce meydana uğra
+      if (onMain(v.f.position) !== onMain(to)) v.path.push(new THREE.Vector3(rand(-0.8, 0.8), 0, -21 + rand(-0.8, 0.8)));
+      v.path.push(to.clone());
+    } else {
+      const d = v.path[0].clone().sub(v.f.position); d.y = 0; const L = d.length();
+      // kral yaklaşınca dur ve ona dön
+      if (S.walk && W.king.position.distanceTo(v.f.position) < 1.2) { v.f.rotation.y = Math.atan2(W.king.position.x - v.f.position.x, W.king.position.z - v.f.position.z); }
+      else if (L < 0.05) { v.path.shift(); if (!v.path.length) v.wait = rand(1, 5); }
+      else { v.f.position.addScaledVector(d, Math.min(1, v.spd * dt / L)); v.f.rotation.y = Math.atan2(d.x, d.z); moving = true; }
+    }
+    animateFigure(v.f, v.t, moving, false);
+  }
+}
+
 // ---------------- Taretler ----------------
 function rebuildTurrets() {
   const spots = [W.frontArchers[0], W.frontArchers[1], W.sideTops[0], W.sideTops[1]];
@@ -621,6 +692,7 @@ function renderShop() {
   });
 }
 function gameOver() {
+  exitWalk();
   S.mode = 'over'; sfx.bad();
   for (let i = 0; i < 6; i++) setTimeout(() => { fx.dust(new THREE.Vector3(rand(-4, 4), 1, 0.5), 20); fx.debris(new THREE.Vector3(rand(-4, 4), 1.2, 0.4), 16, [0xd9b48a, 0xc49a70]); sfx.crash(0.6); }, i * 180);
   if (S.wave - 1 > S.best) { S.best = S.wave - 1; localStorage.setItem('kale_best', S.best); }
@@ -630,6 +702,7 @@ function gameOver() {
   setTimeout(() => showOnly('over'), 1400);
 }
 function resetGame() {
+  if (W) exitWalk();
   for (const e of enemies) scene.remove(e.obj); enemies.length = 0;
   for (const p of projectiles) scene.remove(p.mesh); projectiles.length = 0;
   for (const t of turrets) scene.remove(t.m); turrets.length = 0;
@@ -643,25 +716,28 @@ const mouse = new THREE.Vector2(0, -0.2), ray = new THREE.Raycaster(), groundPla
 addEventListener('mousemove', e => { mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); });
 renderer.domElement.addEventListener('mousedown', e => {
   audioInit();
-  if (S.mode !== 'play') return;
+  if (S.mode !== 'play' || S.walk) return;
   if (e.button === 0) { S.mouseL = true; fireBallista(); }
   if (e.button === 2) { S.mouseR = true; fireCatapult(); }
 });
 addEventListener('mouseup', e => { if (e.button === 0) S.mouseL = false; if (e.button === 2) S.mouseR = false; });
 addEventListener('contextmenu', e => e.preventDefault());
-renderer.domElement.addEventListener('wheel', e => { S.camDist = clamp(S.camDist + Math.sign(e.deltaY) * 0.5, 3, 7.5); }, { passive: true });
+renderer.domElement.addEventListener('wheel', e => { if (S.walk) { KC.dist = clamp(KC.dist + Math.sign(e.deltaY) * 0.4, 1.8, 7); return; } S.camDist = clamp(S.camDist + Math.sign(e.deltaY) * 0.5, 3, 7.5); }, { passive: true });
 const keys = {};
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyQ' && S.mode === 'play') fireOil();
-  if (e.code === 'Space' && S.mode === 'play') { fireBallista(); e.preventDefault(); }
-  if (e.code === 'KeyF' && S.mode === 'play') fireCatapult();
+  if (e.code === 'Space' && S.mode === 'play' && !S.walk) { fireBallista(); e.preventDefault(); }
+  if (e.code === 'KeyF' && S.mode === 'play' && !S.walk) fireCatapult();
+  if (e.code === 'Enter' && S.walk && S.mode === 'shop') return;
   if (e.code === 'KeyM') { setMuted(!muted); $('muteBtn').textContent = muted ? '🔇' : '🔊'; }
   if ((e.code === 'KeyP' || e.code === 'Escape') && (S.mode === 'play' || S.mode === 'paused')) togglePause();
   if (e.code === 'Enter' && S.mode === 'shop') $('nextBtn').click();
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   if ((S.mode === 'play' || S.mode === 'shop') && ['Digit1', 'Digit2', 'Digit3'].includes(e.code)) train(['piyade', 'okcu', 'sovalye'][+e.code.slice(5) - 1]);
-  if (e.code === 'KeyC' && S.mode === 'play') S.view = (S.view + 1) % 2;
+  if (e.code === 'KeyC' && S.mode === 'play' && !S.walk) S.view = (S.view + 1) % 2;
+  if (e.code === 'KeyK' && (S.mode === 'play' || S.mode === 'shop')) S.walk ? exitWalk() : enterWalk();
+  if (e.code === 'KeyE' && S.walk && W.king.position.distanceTo(new THREE.Vector3(0, 0, -6.9)) < 1.1) exitWalk();
   if (e.code === 'KeyT' && S.mode === 'play') { S.speed = S.speed === 1 ? 2 : 1; $('speedTag').style.display = S.speed > 1 ? '' : 'none'; }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -676,6 +752,8 @@ function confirmNew() { const b = $('playBtn'); if (b.dataset.sure) { delete b.d
 $('continueBtn').onclick = () => { audioInit(); sfx.click(); applyKing(); loadGame(); };
 $('retryBtn').onclick = () => { sfx.click(); loadGame(); };
 $('nextBtn').onclick = () => { sfx.click(); startWave(); };
+$('walkBtn').onclick = () => enterWalk();
+$('walkHudBtn').onclick = () => (S.walk ? exitWalk() : enterWalk());
 $('againBtn').onclick = () => { sfx.click(); localStorage.removeItem(SAVE_KEY); resetGame(); startWave(); };
 $('resumeBtn').onclick = () => togglePause();
 $('quitBtn').onclick = () => { resetGame(); S.mode = 'menu'; showOnly('menu'); refreshMenu(); };
@@ -721,6 +799,13 @@ function updateCamera(dt) {
     const a = S.time * 0.08;
     camera.position.set(Math.sin(a) * 40, 19, Math.cos(a) * 40 - 14); camera.lookAt(0, 1, -12); return;
   }
+  if (S.walk) {
+    const k = W.king.position, sy = Math.sin(KC.yaw), cy = Math.cos(KC.yaw);
+    const want = new THREE.Vector3(k.x - sy * KC.dist, k.y + 0.9 + KC.dist * 0.38, k.z - cy * KC.dist);
+    camera.position.lerp(want, Math.min(1, dt * 6));
+    camera.lookAt(k.x + sy * 1.5, k.y + 0.55, k.z + cy * 1.5);
+    return;
+  }
   if (S.view === 1) {
     const want = new THREE.Vector3(0, 21, -36);
     camera.position.lerp(want, Math.min(1, dt * 3)); camera.lookAt(0, 0, 2);
@@ -749,8 +834,8 @@ function step(dt) {
     const st = stats();
     S.bReload = Math.max(0, S.bReload - dt); S.cReload = Math.max(0, S.cReload - dt); S.oilCd = Math.max(0, S.oilCd - dt);
     if (S.mode === 'play') {
-      if (S.mouseL || keys.Space) fireBallista();
-      if (S.mouseR) fireCatapult();
+      if (!S.walk && (S.mouseL || keys.Space)) fireBallista();
+      if (!S.walk && S.mouseR) fireCatapult();
       updateWave(dt);
       if (S.shopT > 0 && !S.waveActive) { S.shopT -= dt; if (S.shopT <= 0) openShop(); }
     }
@@ -767,16 +852,18 @@ function step(dt) {
     updateWeaponHud();
     if (Math.random() < dt * 2) updateHud();
   }
-  if (S.mode === 'play' || S.mode === 'shop') updateAim(dt);
+  if ((S.mode === 'play' || S.mode === 'shop') && !S.walk) updateAim(dt);
   else if (aimRing) aimRing.visible = aimRingC.visible = aimLine.visible = false;
   // su dalgalanması
   for (const w of W.waters) w.position.y = 0.02 + Math.sin(S.time * 1.5) * 0.006;
+  if (S.walk) updateKing(dt);
+  updateVillagers(dt);
   fx.update(dt); updateFloaters(dt); updateCamera(dt);
 }
 
 // ---------------- Başlat ----------------
 loadAll(p => ($('loadBar').style.width = (p * 100) + '%')).then(() => {
-  W = buildWorld(scene); fx = new Particles(scene); setupPlayer();
+  W = buildWorld(scene); fx = new Particles(scene); setupPlayer(); spawnVillagers(16);
   $('loading').classList.add('hide'); setTimeout(() => $('loading').classList.add('gone'), 700); $('menuBest').textContent = S.best;
   S.mode = 'menu'; showOnly('menu'); resetGame();
   $('kingName').value = S.king; applyKing(); refreshMenu();
@@ -785,6 +872,14 @@ loadAll(p => ($('loadBar').style.width = (p * 100) + '%')).then(() => {
     resetGame(); startWave(); S.gold = 999; S.up = { turret: 2, oil: 1 }; rebuildTurrets(); updateHud();
     for (const k of ['piyade', 'piyade', 'piyade', 'okcu', 'okcu', 'sovalye']) spawnSoldier(k);
     if (location.hash.includes('view')) S.view = 1;
+    if (location.hash.includes('wtest')) {
+      S.mode = 'shop'; S.waveActive = false; enterWalk(); keys.KeyW = true; const log = [];
+      for (let i = 0; i < 400; i++) { step(0.05); if (i % 40 === 0) log.push(W.king.position.x.toFixed(2) + ',' + W.king.position.z.toFixed(2)); }
+      keys.KeyW = false; KC.yaw = Math.PI; keys.KeyW = true;
+      for (let i = 0; i < 700; i++) { step(0.05); if (i % 70 === 0) log.push(W.king.position.x.toFixed(2) + ',' + W.king.position.z.toFixed(2)); }
+      console.log('WALK ' + log.join(' '));
+    }
+    if (location.hash.includes('walk')) { S.mode = 'shop'; S.waveActive = false; S.queue = []; enterWalk(); W.king.position.set(0.4, 0, -19); KC.yaw = Math.PI; }
     const types = ['ram', 'ballista', 'catapult', 'tower', 'trebuchet'];
     for (let i = 0; i < 9; i++) { const e = spawnEnemy(types[i % 5]); e.pos.z = rand(8, 26); e.pos.x = rand(-12, 12); }
     if (location.hash.includes('shop')) { S.mode = 'shop'; S.waveActive = false; openShop(); }

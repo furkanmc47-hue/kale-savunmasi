@@ -95,6 +95,11 @@
   #shopArmy { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:8px 0 18px; }
   .card.small { min-height:84px; }
   .sect { text-align:left; font-size:15px; color:#ffe6a8; margin-top:4px; display:flex; justify-content:space-between; }
+  #walkTip { display:none; position:absolute; bottom:16px; left:50%; transform:translateX(-50%); font-size:14px; text-align:center; }
+  #hud.walking #walkTip { display:block; }
+  #hud.walking #weapons, #hud.walking #help { display:none; }
+  #prompt { position:fixed; bottom:78px; left:50%; transform:translateX(-50%); font-size:18px; color:#ffe6a8; opacity:0; transition:opacity .2s; pointer-events:none; }
+  #prompt.show { opacity:1; }
   .credit { position:fixed; bottom:8px; left:12px; font-size:11px; opacity:.5; pointer-events:none; }
 </style>
 </head>
@@ -129,11 +134,13 @@
     <div class="rb"><div id="trainBar"></div></div>
     <div id="trainQ">Kışla boş</div>
   </div>
-  <div id="tools"><div class="chip" id="kingChip">👑 Kral</div><button id="muteBtn" class="chip" title="Ses (M)">🔊</button></div>
+  <div id="tools"><div class="chip" id="kingChip">👑 Kral</div><button id="walkHudBtn" class="chip" title="Şehirde gez (K)">🚶</button><button id="muteBtn" class="chip" title="Ses (M)">🔊</button></div>
+  <div id="walkTip" class="chip">👑 Şehirde geziyorsun — <b>W/S</b> yürü · <b>A/D</b> dön · <b>Shift</b> koş · <b>Tekerlek</b> yakınlaş · <b>K</b> tahta dön</div>
   <div id="speedTag" style="display:none">⏩ 2× hız</div>
 </div>
 
 <div id="toast" class="chip"></div>
+<div id="prompt" class="chip"></div>
 <div id="banner"><div id="bTitle"></div><div id="bSub"></div></div>
 
 <div id="menu" class="overlay">
@@ -147,6 +154,7 @@
       <span><kbd>Q</kbd></span><span>Kaynar yağ (mağazadan açılır)</span>
       <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>Kışlada piyade / okçu / şövalye yetiştir</span>
       <span><kbd>C</kbd></span><span>Kamera: balista / kuşbakışı</span>
+      <span><kbd>K</kbd></span><span>Kral olarak şehirde gez (WASD)</span>
       <span><kbd>Tekerlek</kbd></span><span>Kamerayı yaklaştır / uzaklaştır</span>
       <span><kbd>T</kbd> · <kbd>P</kbd> · <kbd>M</kbd></span><span>2× hız · Duraklat · Ses</span>
     </div>
@@ -167,7 +175,10 @@
     <div id="shopList"></div>
     <div class="sect"><span>⚔️ Kışla — asker yetiştir (dalga başlayınca eğitilir)</span><span>Ordu <b id="shopArmyCount">0</b></span></div>
     <div id="shopArmy"></div>
-    <button id="nextBtn" class="big"><span id="shopWave">2</span>. Dalgayı Başlat ⚔️</button>
+    <div style="display:flex;gap:10px;justify-content:center">
+      <button id="walkBtn" class="big">👑 Şehirde Gez (K)</button>
+      <button id="nextBtn" class="big"><span id="shopWave">2</span>. Dalgayı Başlat ⚔️</button>
+    </div>
     <div class="sub" style="margin:10px 0 0;font-size:13px">Enter ile de başlatabilirsin</div>
   </div>
 </div>

@@ -16,6 +16,7 @@ dalga dalga gelen koçbaşlarını, mancınıkları ve kuşatma kulelerini surla
 | Tekerlek | Kamerayı yaklaştır / uzaklaştır |
 | 1 · 2 · 3 | Kışlada piyade / okçu / şövalye yetiştir |
 | C | Kamera: balista / kuşbakışı |
+| K | Kral olarak şehirde gez (W/S yürü, A/D dön, Shift koş, E tahta otur) |
 | T · P · M | 2× hız · Duraklat · Ses |
 
 ## Neler var

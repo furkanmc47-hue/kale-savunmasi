@@ -12,10 +12,10 @@ const box = (parent, w, h, d, m, x, y, z) => {
 const pivot = (parent, x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); return p; };
 
 // Figür +Z yönüne bakar. kind: piyade | okcu | sovalye | kral
-export function figure(kind) {
+export function figure(kind, color) {
   const g = new THREE.Group(); const body = new THREE.Group(); g.add(body);
   const ud = g.userData; ud.legs = []; ud.kind = kind;
-  const tunic = { piyade: mat.blue, okcu: mat.green, sovalye: mat.steel, kral: mat.purple }[kind];
+  const tunic = color ? M(color) : { piyade: mat.blue, okcu: mat.green, sovalye: mat.steel, kral: mat.purple, koylu: mat.leather }[kind];
   if (kind !== 'kral') {
     for (const sx of [-1, 1]) {
       const hip = pivot(body, sx * 0.04, 0.16, 0);
@@ -34,6 +34,8 @@ export function figure(kind) {
   const headY = kind === 'kral' ? 0.41 : 0.38;
   box(body, 0.11, 0.11, 0.11, mat.skin, 0, headY, 0);
   if (kind === 'piyade') { const h = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.1, 6), mat.steel); h.position.y = headY + 0.09; h.castShadow = true; body.add(h); box(body, 0.13, 0.025, 0.13, mat.steel, 0, headY + 0.045, 0); }
+  if (kind === 'koylu' && Math.random() < 0.6) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.09, 0.06, 7), M(0xd8c27a)); h.position.y = headY + 0.07; body.add(h); }
+  if (kind === 'koylu' && Math.random() < 0.5) box(body, 0.12, 0.1, 0.08, mat.wood, 0, 0.27, -0.1); // sırt sepeti
   if (kind === 'okcu') { const h = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.14, 5), mat.green); h.position.set(0, headY + 0.07, -0.01); h.castShadow = true; body.add(h); }
   if (kind === 'sovalye') { box(body, 0.125, 0.13, 0.125, mat.steel, 0, headY + 0.01, 0); box(body, 0.09, 0.015, 0.01, mat.dark, 0, headY + 0.02, 0.063); box(body, 0.02, 0.08, 0.09, mat.gold, 0, headY + 0.1, -0.01); }
   if (kind === 'kral') {
@@ -75,7 +77,12 @@ export function animateFigure(f, t, moving, attacking) {
   const u = f.userData;
   const s = moving ? Math.sin(t * 11) : 0;
   for (let i = 0; i < u.legs.length; i++) u.legs[i].rotation.x = (i ? s : -s) * 0.6;
-  if (u.kind === 'kral') { f.children[0].position.y = Math.sin(t * 1.5) * 0.004; return; }
+  if (u.kind === 'kral') {
+    const b = f.children[0];
+    if (moving) { b.rotation.z = Math.sin(t * 9) * 0.07; b.position.y = Math.abs(Math.cos(t * 9)) * 0.025; u.armL.rotation.x = Math.sin(t * 9) * 0.5; }
+    else { b.rotation.z *= 0.8; b.position.y = Math.sin(t * 1.5) * 0.004; u.armL.rotation.x *= 0.8; }
+    return;
+  }
   if (attacking) {
     const a = (t * (u.kind === 'okcu' ? 1 : 1.3)) % 1;
     if (u.kind === 'okcu') { u.armL.rotation.x = -1.4; u.armR.rotation.x = -1.4 + Math.min(1, a * 3) * 0.4; }
