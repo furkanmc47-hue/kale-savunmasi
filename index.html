@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kale Savunması</title>
+<style>
+  :root { --ink:#f6ecd6; --gold:#ffd34d; --panel:rgba(38,27,18,.86); --edge:#a37c4c; --red:#e0412f; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#1b1f27; font-family:Georgia,'Times New Roman',serif; color:var(--ink); user-select:none; }
+  #game canvas { display:block; cursor:crosshair; }
+  .hide { opacity:0; pointer-events:none; }
+
+  /* Yükleme */
+  #loading { position:fixed; inset:0; display:grid; place-items:center; background:#1b1f27; transition:opacity .6s; z-index:50; }
+  #loading.gone { display:none; }
+  #loading .box { width:320px; text-align:center; }
+  #loading .bar { height:8px; background:#3a2f22; border-radius:4px; overflow:hidden; margin-top:12px; border:1px solid var(--edge); }
+  #loadBar { height:100%; width:0; background:linear-gradient(90deg,#c98a3c,#ffd34d); transition:width .15s; }
+
+  /* HUD */
+  #hud { position:fixed; inset:0; pointer-events:none; transition:opacity .3s; }
+  #hud.dim { opacity:0; }
+  .chip { background:var(--panel); border:1px solid var(--edge); border-radius:10px; padding:7px 14px; box-shadow:0 3px 10px #0006; }
+  #stats { position:absolute; top:14px; left:16px; display:flex; gap:8px; font-size:17px; }
+  #stats b { color:var(--gold); margin-left:4px; }
+  #hpWrap { position:absolute; top:14px; left:50%; transform:translateX(-50%); width:min(440px,46vw); text-align:center; }
+  #hpWrap .lbl { font-size:13px; letter-spacing:2px; text-transform:uppercase; text-shadow:0 1px 3px #000; margin-bottom:4px; }
+  #hpBar { position:relative; height:20px; background:#2a1d14; border:2px solid var(--edge); border-radius:10px; overflow:hidden; box-shadow:0 3px 10px #0006; }
+  #hpFill { height:100%; width:100%; background:linear-gradient(180deg,#8fd36a,#4c9a37); transition:width .25s; }
+  #hpFill.low { background:linear-gradient(180deg,#ff7a5a,#c0301f); animation:pulse .6s infinite alternate; }
+  @keyframes pulse { to { filter:brightness(1.4); } }
+  #hpText { position:absolute; inset:0; font-size:12px; line-height:16px; text-shadow:0 1px 2px #000; }
+  #weapons { position:absolute; bottom:16px; left:50%; transform:translateX(-50%); display:flex; gap:10px; }
+  .wcard { width:150px; background:var(--panel); border:1px solid var(--edge); border-radius:10px; padding:8px 10px; opacity:.75; transition:opacity .15s, transform .15s; }
+  .wcard.ready { opacity:1; transform:translateY(-2px); border-color:#e8c27a; }
+  .wcard .k { font-size:11px; opacity:.75; letter-spacing:1px; }
+  .wcard .n { font-size:16px; margin:2px 0 6px; }
+  .wcard .rb { height:5px; background:#3a2f22; border-radius:3px; overflow:hidden; }
+  .wcard .rb div { height:100%; width:100%; background:linear-gradient(90deg,#c98a3c,#ffd34d); }
+  #help { position:absolute; bottom:16px; right:16px; font-size:12px; line-height:1.6; opacity:.85; }
+  #tools { position:absolute; top:14px; right:16px; display:flex; gap:8px; pointer-events:auto; }
+  #tools button { font-size:18px; padding:4px 10px; }
+  #speedTag { position:absolute; top:58px; right:16px; color:var(--gold); font-size:14px; }
+  #hurt { position:fixed; inset:0; pointer-events:none; box-shadow:inset 0 0 120px 30px rgba(200,30,20,.9); opacity:0; transition:opacity .25s; }
+  #floats { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
+  .float { position:absolute; left:0; top:0; font-weight:bold; text-shadow:0 2px 3px #000, 0 0 2px #000; white-space:nowrap; }
+
+  /* Duyuru */
+  #banner { position:fixed; top:22%; left:50%; transform:translate(-50%,-10px); text-align:center; opacity:0; transition:all .4s; pointer-events:none; }
+  #banner.show { opacity:1; transform:translate(-50%,0); }
+  #bTitle { font-size:54px; letter-spacing:4px; text-shadow:0 3px 0 #6b4320, 0 6px 18px #000; color:#ffe6a8; }
+  #bSub { font-size:17px; margin-top:6px; text-shadow:0 2px 4px #000; }
+
+  /* Paneller */
+  .overlay { position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(ellipse at center, rgba(20,14,8,.35), rgba(10,7,4,.8)); opacity:0; pointer-events:none; transition:opacity .35s; }
+  .overlay.show { opacity:1; pointer-events:auto; }
+  .panel { background:var(--panel); border:2px solid var(--edge); border-radius:16px; padding:28px 34px; text-align:center; box-shadow:0 10px 40px #000a; max-width:min(860px,94vw); }
+  h1 { margin:0; font-size:56px; letter-spacing:5px; color:#ffe6a8; text-shadow:0 3px 0 #6b4320, 0 8px 22px #000; }
+  h2 { margin:0 0 6px; font-size:32px; color:#ffe6a8; letter-spacing:2px; }
+  .sub { opacity:.85; margin:8px 0 18px; font-style:italic; }
+  button { font-family:inherit; color:var(--ink); background:linear-gradient(180deg,#7a5430,#5a3b20); border:1px solid #d1a868; border-radius:10px; padding:11px 26px; font-size:18px; cursor:pointer; box-shadow:0 3px 0 #2e1d0e; transition:filter .1s, transform .1s; }
+  button:hover:not(:disabled) { filter:brightness(1.18); }
+  button:active:not(:disabled) { transform:translateY(2px); box-shadow:0 1px 0 #2e1d0e; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .big { font-size:22px; padding:13px 44px; }
+  .ghost { background:transparent; box-shadow:none; }
+  .how { display:grid; grid-template-columns:auto auto; gap:6px 18px; text-align:left; margin:18px auto; width:max-content; font-size:15px; }
+  .how kbd { background:#2a1d14; border:1px solid var(--edge); border-radius:5px; padding:1px 7px; font-family:inherit; font-size:13px; }
+  .enemies { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; font-size:13px; opacity:.85; margin-bottom:18px; }
+  #shopList { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin:16px 0 20px; }
+  .card { display:flex; flex-direction:column; text-align:left; padding:12px; min-height:142px; font-size:14px; background:linear-gradient(180deg,#5a3e26,#3f2a18); }
+  .cName { font-size:17px; color:#ffe6a8; margin-bottom:4px; }
+  .cDesc { font-size:12.5px; opacity:.85; flex:1; }
+  .pips { display:flex; gap:4px; margin:8px 0 6px; min-height:8px; }
+  .pips i { width:14px; height:8px; border-radius:2px; background:#2a1d14; border:1px solid #8a6a40; }
+  .pips i.on { background:var(--gold); }
+  .cCost { font-size:15px; color:var(--gold); }
+  .row { display:flex; gap:22px; justify-content:center; font-size:17px; }
+  .row b { color:var(--gold); }
+  .credit { position:fixed; bottom:8px; left:12px; font-size:11px; opacity:.5; pointer-events:none; }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="floats"></div>
+<div id="hurt"></div>
+
+<div id="hud" class="dim">
+  <div id="stats">
+    <div class="chip">Dalga<b id="wave">0</b></div>
+    <div class="chip">🪙<b id="gold">0</b></div>
+    <div class="chip">Düşman<b id="left">0</b></div>
+  </div>
+  <div id="hpWrap">
+    <div class="lbl">Kale Dayanıklılığı</div>
+    <div id="hpBar"><div id="hpFill"></div><div id="hpText">100 / 100</div></div>
+  </div>
+  <div id="weapons">
+    <div class="wcard" id="bCard"><div class="k">SOL TIK / BOŞLUK</div><div class="n">Balista</div><div class="rb"><div id="bBar"></div></div></div>
+    <div class="wcard" id="cCard"><div class="k">SAĞ TIK / F</div><div class="n">Mancınık</div><div class="rb"><div id="cBar"></div></div></div>
+    <div class="wcard" id="oilCard" style="display:none"><div class="k">Q</div><div class="n">Kaynar Yağ</div><div class="rb"><div id="oBar"></div></div></div>
+  </div>
+  <div id="help" class="chip">Fare: nişan · Tekerlek: yakınlaş<br>T: 2× hız · P: duraklat · M: ses</div>
+  <div id="tools"><button id="muteBtn" class="chip" title="Ses (M)">🔊</button></div>
+  <div id="speedTag" style="display:none">⏩ 2× hız</div>
+</div>
+
+<div id="banner"><div id="bTitle"></div><div id="bSub"></div></div>
+
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>KALE SAVUNMASI</h1>
+    <div class="sub">Kuşatma makineleri surlara dayandı. Balistanın başına geç, kaleyi koru!</div>
+    <div class="how">
+      <span><kbd>Fare</kbd></span><span>Nişan al (yerdeki halka)</span>
+      <span><kbd>Sol tık</kbd> / <kbd>Boşluk</kbd></span><span>Balista: hızlı, tek hedef</span>
+      <span><kbd>Sağ tık</kbd> / <kbd>F</kbd></span><span>Mancınık: yavaş, alan hasarı</span>
+      <span><kbd>Q</kbd></span><span>Kaynar yağ (mağazadan açılır)</span>
+      <span><kbd>Tekerlek</kbd></span><span>Kamerayı yaklaştır / uzaklaştır</span>
+      <span><kbd>T</kbd> · <kbd>P</kbd> · <kbd>M</kbd></span><span>2× hız · Duraklat · Ses</span>
+    </div>
+    <div class="enemies"><span>🐏 Koçbaşı kapıyı döver</span><span>🏹 Balista uzaktan oklar</span><span>🪨 Mancınık taş fırlatır</span><span>🏰 Kuşatma kulesi sura dayanır</span><span>⚖️ Büyük mancınık çok uzaktan vurur</span></div>
+    <button id="playBtn" class="big">Savaşa Başla</button>
+    <div class="sub" style="margin:14px 0 0;font-size:14px">En iyi: <span id="menuBest">0</span>. dalga</div>
+  </div>
+</div>
+
+<div id="shop" class="overlay">
+  <div class="panel">
+    <h2>Cephanelik</h2>
+    <div class="row"><span>🪙 Altın: <b id="shopGold">0</b></span><span>🏰 Sur: <b id="shopHp">0</b></span></div>
+    <div id="shopList"></div>
+    <button id="nextBtn" class="big"><span id="shopWave">2</span>. Dalgayı Başlat ⚔️</button>
+    <div class="sub" style="margin:10px 0 0;font-size:13px">Enter ile de başlatabilirsin</div>
+  </div>
+</div>
+
+<div id="over" class="overlay">
+  <div class="panel">
+    <h2>Kale Düştü!</h2>
+    <div class="sub">Surlar yıkıldı, düşman avluya girdi.</div>
+    <div class="row" style="margin-bottom:20px"><span>Dalga <b id="oWave">0</b></span><span>Yıkılan makine <b id="oKills">0</b></span><span>Puan <b id="oScore">0</b></span><span>En iyi <b id="oBest">0</b></span></div>
+    <button id="againBtn" class="big">Yeniden Dene</button>
+  </div>
+</div>
+
+<div id="pause" class="overlay">
+  <div class="panel">
+    <h2>Duraklatıldı</h2>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:16px"><button id="resumeBtn">Devam Et</button><button id="quitBtn" class="ghost">Ana Menü</button></div>
+  </div>
+</div>
+
+<div id="loading"><div class="box"><div id="loadText">Kale inşa ediliyor…</div><div class="bar"><div id="loadBar"></div></div></div></div>
+<div class="credit">Modeller: Kenney Castle Kit (CC0)</div>
+<script src="game.js"></script>
+</body>
+</html>
