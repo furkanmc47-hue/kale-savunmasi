@@ -1,0 +1,24 @@
+{
+  "name": "kale-savunmasi",
+  "version": "1.0.0",
+  "description": "Three.js ile yapılmış 3D kuşatma savunma oyunu. Kalenin kapısındaki balistanın başına geç,\r dalga dalga gelen koçbaşlarını, mancınıkları ve kuşatma kulelerini surlara ulaşmadan yık.",
+  "main": "game.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/furkanmc47-hue/kale-savunmasi.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/furkanmc47-hue/kale-savunmasi/issues"
+  },
+  "homepage": "https://github.com/furkanmc47-hue/kale-savunmasi#readme",
+  "dependencies": {
+    "peerjs": "^1.5.5"
+  }
+}

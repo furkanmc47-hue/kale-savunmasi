@@ -30,4 +30,12 @@ await build({
   outfile: join(here, lab ? 'lab.js' : 'game.js'), nodePaths: [mods], legalComments: 'none', logLevel: 'warning',
   plugins: [assetsPlugin]
 });
+// Tarayıcı önbelleği eski game.js'i tutmasın: index.html'deki adrese içerik özeti ekle
+if (!lab) {
+  const { createHash } = await import('node:crypto');
+  const { writeFileSync } = await import('node:fs');
+  const v = createHash('md5').update(readFileSync(join(here, 'game.js'))).digest('hex').slice(0, 10);
+  const htmlPath = join(here, 'index.html');
+  writeFileSync(htmlPath, readFileSync(htmlPath, 'utf8').replace(/src="game\.js(\?v=[^"]*)?"/, `src="game.js?v=${v}"`));
+}
 console.log((lab ? 'lab.js' : 'game.js') + ' hazır');
