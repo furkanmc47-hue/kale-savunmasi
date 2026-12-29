@@ -20,7 +20,10 @@ const assetsPlugin = {
       const models = {};
       for (const f of readdirSync(dir)) if (f.endsWith('.glb')) models[f.slice(0, -4)] = readFileSync(join(dir, f)).toString('base64');
       const colormap = 'data:image/png;base64,' + readFileSync(join(dir, 'colormap.png')).toString('base64');
-      return { contents: `export const models=${JSON.stringify(models)};export const colormap=${JSON.stringify(colormap)};`, loader: 'js' };
+      // animasyonlu karakterler (Quaternius, CC0) ayrı tutulur: kendi malzemeleri ve iskeletleri var
+      const chars = {}, cdir = join(dir, 'chars');
+      for (const f of readdirSync(cdir)) if (f.endsWith('.glb')) chars[f.slice(0, -4)] = readFileSync(join(cdir, f)).toString('base64');
+      return { contents: `export const models=${JSON.stringify(models)};export const colormap=${JSON.stringify(colormap)};export const chars=${JSON.stringify(chars)};`, loader: 'js' };
     });
   }
 };

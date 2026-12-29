@@ -102,6 +102,15 @@
   #hud.walking #weapons, #hud.walking #help { display:none; }
   #prompt { position:fixed; bottom:78px; left:50%; transform:translateX(-50%); font-size:18px; color:#ffe6a8; opacity:0; transition:opacity .2s; pointer-events:none; }
   #prompt.show { opacity:1; }
+  #tailor { position:fixed; right:18px; top:50%; transform:translateY(-50%); display:none; flex-direction:column; gap:10px; padding:14px 16px; z-index:30; width:250px; }
+  #tailor.show { display:flex; }
+  #tailor .tt { font-size:18px; color:#ffe6a8; text-align:center; }
+  #tModels { display:flex; gap:6px; } #tModels button { flex:1; }
+  #tColors { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  #tColors button { height:34px; border-radius:8px; border:2px solid #0006; cursor:pointer; }
+  #tColors button.on, #tModels button.on { outline:3px solid #ffd34d; }
+  #tailor .tb { display:flex; gap:6px; } #tailor .tb button { flex:1; }
+  #tailor button { font:inherit; font-size:14px; padding:6px; background:#3a2c20; color:#ffe6a8; border:1px solid #a07a40; border-radius:8px; cursor:pointer; }
   .tabs { display:flex; gap:6px; justify-content:center; margin:14px 0 0; }
   .tabs button { font-size:15px; padding:8px 16px; background:linear-gradient(180deg,#4a3320,#33220f); opacity:.75; }
   .tabs button.on { opacity:1; background:linear-gradient(180deg,#8a6234,#6a4524); border-color:#ffd98a; }
@@ -180,7 +189,7 @@
     <div id="trainQ">Kışla boş</div>
   </div>
   <div id="tools"><div class="chip" id="kingChip">👑 Kral</div><button id="walkHudBtn" class="chip" title="Şehirde gez (K)">🚶</button><button id="qualBtn" class="chip" title="Grafik">✨</button><button id="muteBtn" class="chip" title="Ses (M)">🔊</button><button id="mpChip" class="chip" style="display:none" title="Oda"></button></div>
-  <div id="walkTip" class="chip">👑 Şehirde geziyorsun — <b>W/S</b> yürü · <b>A/D</b> dön · <b>Sağ tık sürükle</b> kamera · <b>Shift</b> koş · <b>Tekerlek</b> yakınlaş · <b>K</b> tahta dön<br><b>Sol tık</b> asa ile vur · <b>V</b> nutuk · <b>E</b> arsada bina kur</div>
+  <div id="walkTip" class="chip">👑 Şehirde geziyorsun — <b>W/S</b> yürü · <b>A/D</b> dön · <b>Sağ tık sürükle</b> kamera · <b>Shift</b> koş · <b>Tekerlek</b> yakınlaş · <b>K</b> tahta dön<br><b>Sol tık</b> vur · <b>V</b> nutuk · <b>E</b> arsada bina kur · <b>C</b> pazarda kıyafet</div>
   <div id="hornTag" class="chip" style="display:none">📯 Savaş borusu çalıyor — askerler coşkulu!</div>
   <div id="speedTag" style="display:none">⏩ 2× hız</div>
   <div id="bossWrap" style="display:none"><div id="bossName"></div><div id="bossBar"><div id="bossFill"></div></div></div>
@@ -192,6 +201,7 @@
 <div id="toast" class="chip"></div>
 <div id="ach" class="chip"><div id="achIcon">🏆</div><div><div class="t">BAŞARIM AÇILDI</div><b id="achName"></b><small id="achDesc"></small></div></div>
 <div id="prompt" class="chip"></div>
+<div id="tailor" class="chip"><div class="tt">👗 Pazar Terzisi</div><div id="tModels"></div><div id="tColors"></div><div class="tb"><button id="tReset">Rolümün kıyafeti</button><button id="tClose">Tamam (C)</button></div></div>
 <div id="banner"><div id="bTitle"></div><div id="bSub"></div></div>
 
 <div id="menu" class="overlay">
@@ -207,7 +217,7 @@
       <span><kbd>C</kbd></span><span>Kamera: balista / kuşbakışı</span>
       <span><kbd>K</kbd></span><span>Kral olarak şehirde gez (WASD, sağ tık sürükle: kamera)</span>
       <span><kbd>R</kbd> <kbd>B</kbd> <kbd>G</kbd> <kbd>H</kbd></span><span>Savaş eşyaları: ok yağmuru, barut fıçısı, tuzak, boru</span>
-      <span><kbd>Sol tık</kbd> · <kbd>V</kbd> · <kbd>E</kbd></span><span>Kral modunda: asayla vur · halka nutuk · şehir binası kur</span>
+      <span><kbd>Sol tık</kbd> · <kbd>V</kbd> · <kbd>E</kbd></span><span>Kral modunda: yumrukla vur · halka nutuk · şehir binası kur</span>
       <span><kbd>Tekerlek</kbd></span><span>Kamerayı yaklaştır / uzaklaştır</span>
       <span><kbd>T</kbd> · <kbd>P</kbd> · <kbd>M</kbd></span><span>2× hız · Duraklat · Ses</span>
       <span><kbd>N</kbd></span><span>Müzik aç / kapat</span>
@@ -253,10 +263,16 @@
 <div id="mp" class="overlay">
   <div class="panel">
     <h2>👥 Birlikte Savun</h2>
-    <div class="sub">2–4 kişi aynı kaleyi korur. Altın ortaktır, herkes mağazadan alışveriş yapabilir.<br>Boş kalan rollerin işini oda sahibi yapar.</div>
+    <div class="sub">2–8 kişi aynı kaleyi korur. Altın ortaktır, herkes şehirde gezebilir ve kendi evi vardır.<br>Sunucun hep aynı kodla açılır; oyun sürerken de girilebilir, ilerleme kaydedilir.</div>
     <div id="mpStart">
-      <button id="mpHost" class="big">🏠 Oda Kur</button>
-      <div class="kingRow" style="margin-top:16px">ya da arkadaşının oda kodu: <input id="mpCode" maxlength="4" placeholder="ABCD" spellcheck="false"> <button id="mpJoin" class="big">Katıl</button></div>
+      <button id="mpHost" class="big">🏰 Sunucumu Aç (kod <b id="srvCode"></b>)</button>
+      <label class="sub" style="display:block;margin:8px 0 0"><input type="checkbox" id="fOnly"> Sadece arkadaşlarım girebilsin</label>
+      <div class="kingRow" style="margin-top:12px">arkadaşının sunucu kodu: <input id="mpCode" maxlength="4" placeholder="ABCD" spellcheck="false"> <button id="mpJoin" class="big">Katıl</button></div>
+      <div id="srvList" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px"></div>
+      <div class="sect" style="margin-top:14px"><span>Arkadaşlar</span><span>Senin arkadaş kodun: <b id="myUid"></b></span></div>
+      <div id="fList" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center"></div>
+      <div class="kingRow" style="margin-top:8px"><input id="fName" maxlength="16" placeholder="İsim" style="width:110px"> <input id="fCode" maxlength="6" placeholder="Arkadaş kodu" spellcheck="false" style="width:120px"> <button id="fAdd" class="ghost">➕ Ekle</button></div>
+      <div class="sub" style="margin:6px 0 0;font-size:12px">Not: sunucu, kuran kişinin oyunu açıkken çalışır.</div>
     </div>
     <div id="mpRoom" style="display:none">
       <div class="mpCodeRow">Oda kodu <b id="mpCodeShow"></b> <button id="mpCopy" class="ghost">Kopyala</button></div>
@@ -308,7 +324,8 @@
 </div>
 
 <div id="loading"><div class="box"><div id="loadText">Kale inşa ediliyor…</div><div class="bar"><div id="loadBar"></div></div></div></div>
-<div class="credit">Modeller: Kenney Castle Kit (CC0)</div>
-<script src="game.js?v=3e620d46c7"></script>
+<div class="credit">Modeller: Kenney Castle Kit (CC0) · Karakterler: Quaternius (CC0) · "Knight" by Vaporworks (CC-BY 3.0, poly.pizza)</div>
+
+<script src="game.js?v=d6edc3e66b"></script>
 </body>
 </html>

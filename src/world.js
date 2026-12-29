@@ -6,7 +6,12 @@ import { placeWarDecor } from './decor.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const H = Math.PI / 2;
-export const WALL_H = 1.31;
+export const WS = 1.55;            // sur yükseklik çarpanı (büyük surlar)
+export const WALL_H = 1.31 * WS;
+export const WALK_Y = WALL_H - 0.4; // sur arkasındaki seğirdim yolu yüksekliği
+// Avludan sura çıkan merdivenler: x |1.7..4.5|, z -1.85..-1.15 ; seğirdim yolu z -1.15..-0.5
+const STAIR = { x0: 1.7, x1: 4.5, z0: -1.85, z1: -1.15 }, WALKW = { x: 4.5, z0: -1.15, z1: -0.5 };
+const stairY = ax => Math.min(1, Math.max(0, (ax - STAIR.x0) / (STAIR.x1 - 0.2 - STAIR.x0))) * WALK_Y;
 // Kale ızgarası: x -5..5, z -10..0 (1 birim = 1 karo). Ön sur z = 0, kapı x = 0.
 export const CASTLE = { x0: -5, x1: 5, z0: -10, z1: 0 };
 export const GATE_FRONT = new THREE.Vector3(0, 0, 0.5);
@@ -54,17 +59,17 @@ export function place(parent, name, x, y, z, ry = 0, s = 1) {
 }
 const colliders = [], round = [];
 // box: duvar/kule gibi kare yapılar; diğer her şey yuvarlak ve gövdesine yakın (krala yaklaşabilsin)
-export function addCollider(x, z, h, box = false) { if (box) colliders.push([x - h, x + h, z - h, z + h]); else round.push([x, z, h * 0.8]); }
+export function addCollider(x, z, h, box = false, ymax = 99) { if (box) colliders.push([x - h, x + h, z - h, z + h, ymax]); else round.push([x, z, h * 0.8, ymax]); }
 // (x, z) noktasında r yarıçaplı bir yürüyen engele çarpar mı?
-export function blocked(x, z, r) {
+export function blocked(x, z, r, y = 0) {
   if (Math.abs(x) > 70 || z > 60 || z < -150) return true;
   const mo = MOAT.outer, mi = MOAT.inner, ax = Math.abs(x);
   const inOuter = ax < 5 + mo + r && z < mo + r && z > CASTLE.z0 - mo - r;
   const inInner = ax < 5 + mi - r && z < mi - r && z > CASTLE.z0 - mi + r;
   const onBridge = (ax < 0.6 && z > 0) || (Math.abs(x - BACK_GATE_X) < 0.72 && z < CASTLE.z0);
   if (inOuter && !inInner && !onBridge) return true; // hendek (köprüler hariç)
-  for (const c of colliders) if (x > c[0] - r && x < c[1] + r && z > c[2] - r && z < c[3] + r) return true;
-  for (const c of round) { const R = c[2] + r; if ((x - c[0]) ** 2 + (z - c[1]) ** 2 < R * R) return true; }
+  for (const c of colliders) if (y < c[4] && x > c[0] - r && x < c[1] + r && z > c[2] - r && z < c[3] + r) return true;
+  for (const c of round) { if (y >= c[3]) continue; const R = c[2] + r; if ((x - c[0]) ** 2 + (z - c[1]) ** 2 < R * R) return true; }
   return false;
 }
 
@@ -121,6 +126,7 @@ function waveMaterial() {
       float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       float shoreDist(vec2 p) { // hendeğin iç (sur) ve dış (çimen) kıyısına uzaklık
+        if (p.y < -20.0) return (1.15 - length(p - vec2(0.0, -45.0))) * 0.6; // meydan çeşmesi
         float di = sdBox(p, vec2(0.0, -5.0), vec2(5.5, 5.5));
         float do2 = -sdBox(p, vec2(0.0, -5.0), vec2(7.6, 7.6));
         return min(di, do2);
@@ -211,7 +217,11 @@ function buildPalisade(g) {
 // Arka kapıdaki kemerli tahta köprü (ördekler altından geçer)
 const ARCH = { z0: -10.35, z1: -12.8, h: 0.5, base: 0.06, w: 1.55 };
 const archT = z => (ARCH.z0 - z) / (ARCH.z0 - ARCH.z1);
-export function groundY(x, z) {
+// cy: yürüyenin şu anki yüksekliği (sur yolunun altından mı üstünden mi geçtiğini ayırt eder)
+export function groundY(x, z, cy = 0) {
+  const ax = Math.abs(x);
+  if (z > STAIR.z0 && z < STAIR.z1 && ax > STAIR.x0 && ax < STAIR.x1) return stairY(ax);
+  if (z >= WALKW.z0 && z < WALKW.z1 && ax < WALKW.x && cy > WALK_Y - 0.6) return WALK_Y;
   if (Math.abs(x - BACK_GATE_X) < ARCH.w / 2 + 0.05 && z < ARCH.z0 && z > ARCH.z1) return ARCH.base + ARCH.h * Math.sin(Math.PI * archT(z)) + 0.04;
   if (Math.abs(x) < 0.7 && z > 0.45 && z < MOAT.outer + 0.1) return 0.06;
   return 0;
@@ -300,6 +310,37 @@ function roadTexture() {
   x.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+// Şehir sokakları için arnavut kaldırımı (yuvarlak taşlar, koyu derz)
+function cobbleTexture(base, seed) {
+  const S2 = 256, c = document.createElement('canvas'); c.width = c.height = S2; const x = c.getContext('2d');
+  let sd = seed; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  x.fillStyle = '#8f806a'; x.fillRect(0, 0, S2, S2);
+  const n = 13, cs = S2 / n;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const cx = (i + 0.5 + (j % 2) * 0.5) * cs + (r() - 0.5) * 4, cy = (j + 0.5) * cs + (r() - 0.5) * 4;
+    const k = 0.9 + r() * 0.16, [br, bg, bb] = base;
+    const col = `rgb(${br * k | 0},${bg * k | 0},${bb * k | 0})`;
+    for (const ox of [-S2, 0, S2]) for (const oy of [-S2, 0, S2]) {
+      x.fillStyle = col; x.beginPath(); x.ellipse(cx + ox, cy + oy, cs * (0.42 + r() * 0.06), cs * (0.4 + r() * 0.06), r() * 3, 0, 6.3); x.fill();
+      x.fillStyle = 'rgba(255,248,230,0.08)'; x.beginPath(); x.ellipse(cx + ox - 2, cy + oy - 2, cs * 0.22, cs * 0.16, 0, 0, 6.3); x.fill();
+    }
+  }
+  // yosun ve leke
+  for (let k = 0; k < 60; k++) { x.globalAlpha = 0.1; x.fillStyle = r() < 0.5 ? '#4f6a35' : '#3a3026'; x.beginPath(); x.arc(r() * S2, r() * S2, 3 + r() * 10, 0, 6.3); x.fill(); }
+  x.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+let cobbleMats = null;
+// dünya ölçekli UV: aynı malzeme her boyutta düzgün döşenir (birleştirmede tek çizim)
+function paved(w, d, x, y, z, kind = 'street', geo = null) {
+  if (!cobbleMats) cobbleMats = {
+    street: new THREE.MeshStandardMaterial({ map: cobbleTexture([186, 170, 142], 3), roughness: 0.95 }),
+    square: new THREE.MeshStandardMaterial({ map: cobbleTexture([222, 210, 182], 9), roughness: 0.9 }),
+  };
+  const g2 = geo || new THREE.PlaneGeometry(w, d), uv = g2.attributes.uv, sc = kind === 'street' ? 1.4 : 1.8;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / sc, uv.getY(i) * d / sc);
+  const m = new THREE.Mesh(g2, cobbleMats[kind]); m.rotation.x = -H; m.position.set(x, y, z); m.receiveShadow = true; return m;
 }
 // Avlu için taş döşeme (düzensiz kesme taşlar, derz ve aşınma)
 function flagstoneTexture() {
@@ -494,58 +535,77 @@ export function buildWorld(scene) {
 
   // --- Surlar ---
   for (let x = x0 + 1; x <= x1 - 1; x++) {
-    if (Math.abs(x) > 1) place(g, 'wall', x, 0, z1, H);
-    if (Math.abs(x - BACK_GATE_X) > 1) place(g, 'wall', x, 0, z0, H);
+    if (Math.abs(x) > 1) place(g, 'wall', x, 0, z1, H, [1, WS, 1]);
+    if (Math.abs(x - BACK_GATE_X) > 1) place(g, 'wall', x, 0, z0, H, [1, WS, 1]);
   }
-  for (let z = z0 + 1; z <= z1 - 1; z++) { place(g, 'wall', x0, 0, z); place(g, 'wall', x1, 0, z); }
+  for (let z = z0 + 1; z <= z1 - 1; z++) { place(g, 'wall', x0, 0, z, 0, [1, WS, 1]); place(g, 'wall', x1, 0, z, 0, [1, WS, 1]); }
 
   // Kapı: iki yarım kapı kemeri + demir parmaklık
-  place(g, 'wall-doorway', 0, 0, z1, H);
-  place(g, 'wall-doorway', 0, 0, z1, -H);
-  const portcullis = place(g, 'metal-gate', 0, 0, z1 + 0.05, H, [1, 1, 1]);
-  portcullis.position.y = 0.55; // açık (yukarıda)
+  place(g, 'wall-doorway', 0, 0, z1, H, [1, WS, 1]);
+  place(g, 'wall-doorway', 0, 0, z1, -H, [1, WS, 1]);
+  const portcullis = place(g, 'metal-gate', 0, 0, z1 + 0.05, H, [1, WS, 1]);
+  portcullis.position.y = 0.55 * WS; // açık (yukarıda)
   // Şehre açılan arka kapı ve köprüsü
-  grandGate(g, BACK_GATE_X, z0, 2, 1.15);
+  grandGate(g, BACK_GATE_X, z0, 2, 1.4, 1.15);
   buildArchBridge(g, BACK_GATE_X);
   const bpath = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 3), new THREE.MeshStandardMaterial({ color: 0x9c8a68, roughness: 1 }));
   bpath.rotation.x = -H; bpath.position.set(BACK_GATE_X / 2, 0.013, z0 - mo - 1.2); bpath.rotation.z = 0.5; bpath.receiveShadow = true; g.add(bpath);
 
   // Kapı kuleleri
-  const gateTowerTop = tower(g, -1, z1, ['tower-square-base', 'tower-square-mid-windows', 'tower-square-top']);
-  tower(g, 1, z1, ['tower-square-base', 'tower-square-mid-windows', 'tower-square-top']);
-  // Köşe kuleleri
+  // kapı kuleleri sur hizasında (balistadan bakarken görüşü kapatmasın)
+  const gateTowerTop = tower(g, -1, z1, ['tower-square-base', 'tower-square-mid', 'tower-square-top']);
+  tower(g, 1, z1, ['tower-square-base', 'tower-square-mid', 'tower-square-top']);
+  // Köşe kuleleri (büyük, dört katlı)
   const corners = [[x0, z1], [x1, z1], [x0, z0], [x1, z0]];
-  for (const [x, z] of corners) tower(g, x, z, ['tower-square-base', 'tower-square-mid', 'tower-square-mid-windows', 'tower-square-top-roof-high']);
+  // ön köşeler alçak (görüş açık), arka köşeler yüksek
+  const cornerTops = corners.map(([x, z]) => z === z1 ? tower(g, x, z, ['tower-square-base', 'tower-square-mid', 'tower-square-top']) : tower(g, x, z, ['tower-square-base', 'tower-square-mid', 'tower-square-mid-windows', 'tower-square-mid-windows', 'tower-square-top-roof-high'], 1.45));
   // Yan orta kuleler (okçu yerleri)
   const sideTops = [];
-  for (const x of [x0, x1]) sideTops.push(new THREE.Vector3(x, tower(g, x, -5, ['tower-square-base', 'tower-square-mid-door', 'tower-square-top']) + 0.3, -5));
+  for (const x of [x0, x1]) sideTops.push(new THREE.Vector3(x, tower(g, x, -5, ['tower-square-base', 'tower-square-mid-door', 'tower-square-top'], 1.35) + 0.3, -5));
+  buildWallWalk(g);
   // Ön sur üstündeki okçu yerleri
   const frontArchers = [new THREE.Vector3(-3.2, WALL_H, z1), new THREE.Vector3(3.2, WALL_H, z1)];
 
   // Bayraklar ve flamalar
-  for (const x of [-1, 1]) emblem(place(g, 'flag-banner-long', x, 0.1, z1 + 0.52, -H, 0.75), 1.36, 0, 0.44, [0.05]);
-  for (const x of [-3, 3]) emblem(place(g, 'flag-banner-short', x, 0.35, z1 + 0.52, -H, 0.9), 0.5, 0, 0.42, [0.05]);
-  for (const [x, z] of corners) emblem(place(g, 'flag', x, 1.01 * 3 + 1.35 - 0.12, z, -H, 0.8), 0.7, -0.2, 0.26, [0.06, -0.06]);
+  for (const x of [-1, 1]) emblem(place(g, 'flag-banner-long', x, 0.35, z1 + 0.52, -H, 1.0), 1.36, 0, 0.44, [0.05]);
+  for (const x of [-3, 3]) emblem(place(g, 'flag-banner-short', x, 0.9, z1 + 0.52, -H, 1.0), 0.5, 0, 0.42, [0.05]);
+  corners.forEach(([x, z], i) => { if (z !== z1) emblem(place(g, 'flag', x, cornerTops[i] + 1.35 * 1.45 - 0.15, z, -H, 1.0), 0.7, -0.2, 0.26, [0.06, -0.06]); });
 
   // Ana kale (avlunun arkasında)
-  const keepTop = tower(g, 0, -8.4, ['tower-square-base-color', 'tower-square-mid-windows', 'tower-square-mid', 'tower-square-mid-windows'], 1.4);
-  place(g, 'tower-square-roof', 0, keepTop, -8.4, 0, 1.4);
-  emblem(place(g, 'flag-wide', 0, keepTop + 2.8, -8.4, -H, 1), 0.68, 0, 0.32, [0.06, -0.06]);
+  // Büyük şato: yedi katlı ana kule, yan kuleler, kanatlar ve arka kapıya açılan kemerli geçit (şehre yol)
+  const KZ = -8.9, sand = new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.8 }), blue = new THREE.MeshStandardMaterial({ color: 0x3d55c4, roughness: 0.7 });
+  const MW = 'tower-square-mid-windows', MD = 'tower-square-mid';
+  const KS = 2.2;
+  const keepTop = tower(g, 0, KZ, ['tower-square-base-color', MW, MD, MW, MW, MD, MW], KS);
+  place(g, 'tower-square-roof', 0, keepTop, KZ, 0, KS);
+  emblem(place(g, 'flag-wide', 0, keepTop + 2.01 * KS - 0.05, KZ, -H, 1.6), 0.68, 0, 0.32, [0.06, -0.06]);
+  // sağ yan kule (beş kat)
+  const rt = tower(g, 2.15, KZ, ['tower-square-base-color', MW, MW, MD, MW], 1.6);
+  place(g, 'tower-square-top-roof-high-windows', 2.15, rt, KZ, 0, 1.6);
+  emblem(place(g, 'flag', 2.15, rt + 1.35 * 1.6 - 0.15, KZ, -H, 1.0), 0.7, -0.2, 0.26, [0.06, -0.06]);
+  // sol: kemerli geçit (avlu ↔ arka kapı ↔ şehir), üstünde iki kat
+  const GX = BACK_GATE_X, GS = 1.8;
+  place(g, 'wall-doorway', GX, 0, KZ, H, GS); place(g, 'wall-doorway', GX, 0, KZ, -H, GS);
+  let gy = 1.31 * GS;
+  for (const p of [MW, MW]) { place(g, p, GX, gy, KZ, 0, GS); gy += 1.01 * GS; }
+  place(g, 'tower-square-top-roof-high', GX, gy, KZ, 0, GS);
+  // dış kanatlar (dört kat)
+  for (const sx of [-1, 1]) {
+    const wx = sx * 3.75, ws = 1.4;
+    const wt = tower(g, wx, KZ, ['tower-square-base-color', MW, MW, MW], ws);
+    place(g, 'tower-square-top-roof-high-windows', wx, wt, KZ, 0, ws);
+    emblem(place(g, 'flag', wx, wt + 1.35 * ws - 0.15, KZ, -H, 0.9), 0.7, -0.2, 0.26, [0.06, -0.06]);
+  }
+  // üst katlarda kuleleri bağlayan kapalı köprüler
+  for (const [x, w, y] of [[1.15, 0.5, 6.2], [-1.15, 0.5, 6.2], [2.95 + 0.05, 0.4, 4.6], [-2.95 - 0.05, 0.4, 4.6]]) {
+    const br = new THREE.Mesh(new THREE.BoxGeometry(w, 0.8, 1.0), sand); br.position.set(x, y, KZ); br.castShadow = br.receiveShadow = true; g.add(br);
+    const rf = new THREE.Mesh(new THREE.ConeGeometry(0.7, 0.55, 4), blue); rf.position.set(x, y + 0.67, KZ); rf.rotation.y = Math.PI / 4; rf.scale.set(w, 1, 1.1); rf.castShadow = true; g.add(rf);
+  }
   // Saray kapısında tahtında oturan kral
   const palace = buildPalace(g);
   const king = figure('kral'); king.position.set(0, 0.12, -7.3); king.scale.setScalar(1.5); g.add(king);
   const kingLabel = label('Kral'); kingLabel.position.set(0, 1.35, -7.3); g.add(kingLabel);
-  tower(g, -3.2, -8.6, ['tower-hexagon-base', 'tower-hexagon-mid']);
-  place(g, 'tower-hexagon-roof', -3.2, 1.31 + 0.46, -8.6);
-  tower(g, 3.2, -8.6, ['tower-hexagon-base', 'tower-hexagon-mid']);
-  place(g, 'tower-hexagon-roof-secondary', 3.2, 1.31 + 0.46, -8.6);
-  place(g, 'tree-large', -3.4, 0, -6.4, 0.7, 0.9);
   place(g, 'rocks-small', 3.4, 0, -6.6, 2, 0.6);
-  place(g, 'tree-small', -3.3, 0, -3.5, 0.3, 0.9);
-  place(g, 'tree-small', 3.6, 0, -2.4, 1.2, 0.8);
-  place(g, 'rocks-small', -2.9, 0, -5, 0.5, 0.5);
-  place(g, 'stairs-stone', -4.3, 0, -1.6, 0, 1);
-  place(g, 'stairs-stone', 4.3, 0, -1.6, Math.PI, 1);
 
   addCollider(2.4, -3.4, 0.75); // avludaki mancınık
   // Oyuncunun balistası: kapı üstünde
@@ -591,7 +651,6 @@ export function buildWorld(scene) {
   scatter(22, ['tree-large', 'tree-small'], 14, 70, (x, z) => field(x, z) && Math.abs(x) > 9, [1.1, 1.7]);
   scatter(10, ['tree-large', 'tree-small'], 52, 100, (x, z) => field(x, z), [1.2, 2]);
   scatter(20, ['rocks-large', 'rocks-small', 'tree-trunk', 'tree-log'], 8, 80, null, [0.6, 1.2]);
-  scatter(10, ['ground-hills'], 25, 80, (x, z) => !field(x, z), [4, 8]);
 
   scatterGrass(g, (x, z) => {
     if (x > x0 - mo - 1.5 && x < x1 + mo + 1.5 && z > z0 - mo - 1.5 && z < z1 + mo + 1.5) return false;
@@ -603,7 +662,7 @@ export function buildWorld(scene) {
   buildPalisade(g);
   const ducks = buildDucks(g);
   const city = buildCity(g);
-  const fires = []; placeWarDecor(g, addCollider, fires);
+  const fires = []; placeWarDecor(g, (x, z, h, b) => addCollider(x, z, h, b, 1.0), fires);
   buildOuterWall(g);
 
   fires.push(...palace.fires);
@@ -620,17 +679,13 @@ function buildCity(root) {
   let g = new THREE.Group(); root.add(g);
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pick = a => a[Math.floor(rnd() * a.length)];
-  const flat = (w, d, x, z, color, y = 0.008) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color, roughness: 1 }));
-    m.rotation.x = -H; m.position.set(x, y, z); m.receiveShadow = true; g.add(m); return m;
-  };
-  flat(30, 22, 0, -23.5, 0xb9ab86);            // eski şehir zemini
+  // zemin katmanları belirgin yüksekliklerde (uzaktan titreme olmasın)
+  g.add(paved(30, 22, 0, 0.02, -23.5, 'square'));            // eski şehir zemini (açık renk taş)
   const X = OUTER.x, B = OUTER.back;
-  flat(2.4, -12.5 - B, 0, (-12.5 + B) / 2, 0x9c8a68, 0.012);   // ana cadde (kaleden şehir kapısına)
-  for (const cz of CROSS) flat(2 * X - 2, 1.8, 0, cz, 0x9c8a68, 0.012);   // ara caddeler
-  for (const ax of AVES) for (const sx of [-1, 1]) flat(1.8, -B - 3, sx * ax, (B - 1) / 2, 0x9c8a68, 0.011); // yan bulvarlar
-  const plaza = new THREE.Mesh(new THREE.CircleGeometry(2.8, 28), new THREE.MeshStandardMaterial({ color: 0xcdbb95, roughness: 1 }));
-  plaza.rotation.x = -H; plaza.position.set(0, 0.016, -21); plaza.receiveShadow = true; g.add(plaza);
+  g.add(paved(2.4, -12.5 - B, 0, 0.035, (-12.5 + B) / 2));   // ana cadde (kaleden şehir kapısına)
+  for (const cz of CROSS) g.add(paved(2 * X - 2, 1.8, 0, 0.034, cz));   // ara caddeler
+  for (const ax of AVES) for (const sx of [-1, 1]) g.add(paved(1.8, -B - 3, sx * ax, 0.033, (B - 1) / 2)); // yan bulvarlar
+  g.add(paved(5.6, 5.6, 0, 0.045, -21, 'square', new THREE.CircleGeometry(2.8, 28)));
   place(g, 'tower-hexagon-top-wood', 0, 0, -21, 0, 1.4);  // meydan köşkü
   emblem(place(g, 'flag-wide', 1.9, 0, -19.3, -H, 2), 0.68, 0, 0.32, [0.06, -0.06]);
   emblem(place(g, 'flag-wide', -1.9, 0, -22.7, -H, 2), 0.68, 0, 0.32, [0.06, -0.06]);
@@ -673,57 +728,58 @@ function buildCity(root) {
   // Kışladan cepheye yürüyüş yolu (arka kapı → avlu → ön kapı → köprü)
   const z0 = CASTLE.z0;
   const soldierPath = [
-    [bx - 1.6, bz], [1.1, bz], [0, -14], [BACK_GATE_X, z0 - MOAT.outer - 0.2], [BACK_GATE_X, z0 + 0.3], [-1.8, z0 + 1.1], [-1.8, -1.6], [-0.35, -0.7], [0, 0.6], [0, MOAT.outer + 0.4]
+    [bx - 1.6, bz], [1.1, bz], [0, -14], [BACK_GATE_X, z0 - MOAT.outer - 0.2], [BACK_GATE_X, z0 + 0.3], [-1.8, z0 + 1.1], [-1.0, -2.6], [-0.35, -0.7], [0, 0.6], [0, MOAT.outer + 0.4]
   ].map(([x, z]) => new THREE.Vector3(x, 0, z));
   // köylülerin dolaştığı sokak noktaları
   const streets = [];
   const sp = (x, z, k, lane) => { const v = new THREE.Vector3(x, 0, z); v.k = k; v.lane = lane; streets.push(v); };
-  for (let z = -13.8; z > OUTER.back + 2; z -= 1.8) sp(rand2(-0.6, 0.6), z, 'main', 0);
+  for (let z = -13.8; z > OUTER.back + 2; z -= 1.8) if (Math.abs(z + 45) > 2.4 && Math.abs(z + 21) > 1.6) sp(rand2(-0.6, 0.6), z, 'main', 0);
   for (const cz of CROSS) for (let x = -OUTER.x + 2; x <= OUTER.x - 2; x += 1.8) if (Math.abs(x) > 2.8) sp(x, cz + rand2(-0.5, 0.5), 'cross', cz);
   for (const ax of AVES) for (const sx of [-1, 1]) for (let z = -2; z > OUTER.back + 2; z -= 2.2) sp(sx * ax + rand2(-0.4, 0.4), z, 'ave', sx * ax);
-  const windmills = buildNewDistricts(g, root, rnd, pick, house);
+  const { windmills, homes } = buildNewDistricts(g, root, rnd, pick, house);
   // birleştirme buildWorld sonunda tek seferde yapılır
-  return { barracksDoor, soldierPath, streets, windmills };
+  return { barracksDoor, soldierPath, streets, windmills, homes };
 }
 
 // ---------------- Dış sur: şehri ve kaleyi çevreler ----------------
 function buildOuterWall(root) {
   const g = new THREE.Group(); root.add(g);
   const { x: X, back: B, front: F } = OUTER;
-  const towerAt = (x, z, tall) => {
-    let y = 0; place(g, 'tower-square-base', x, y, z); y += 1.01;
-    if (tall) { place(g, 'tower-square-mid-windows', x, y, z); y += 1.01; place(g, 'tower-square-top-roof-high', x, y, z); emblem(place(g, 'flag', x, y + 1.35 - 0.12, z, -H, 0.8), 0.7, -0.2, 0.26, [0.06, -0.06]); }
-    else place(g, 'tower-square-top', x, y, z);
+  const OS = 1.3, OW = [1, 1.45, 1];
+  const towerAt = (x, z, tall, low = false) => {
+    let y = 0; place(g, 'tower-square-base', x, y, z, 0, OS); y += 1.01 * OS;
+    if (low) { place(g, 'tower-square-top', x, y, z, 0, OS); return; }
+    place(g, 'tower-square-mid-windows', x, y, z, 0, OS); y += 1.01 * OS;
+    if (tall) { place(g, 'tower-square-mid-windows', x, y, z, 0, OS); y += 1.01 * OS; place(g, 'tower-square-top-roof-high', x, y, z, 0, OS); emblem(place(g, 'flag', x, y + 1.35 * OS - 0.15, z, -H, 0.9), 0.7, -0.2, 0.26, [0.06, -0.06]); }
+    else place(g, 'tower-square-top', x, y, z, 0, OS);
   };
   const sideTowers = []; for (let z = -8; z > B + 2; z -= 8) sideTowers.push(z);
   for (const sx of [-1, 1]) {
-    for (let z = F - 1; z > B; z--) if (!sideTowers.includes(z)) place(g, 'wall', sx * X, 0, z);
+    for (let z = F - 1; z > B; z--) if (!sideTowers.includes(z)) place(g, 'wall', sx * X, 0, z, 0, OW);
     for (const z of sideTowers) towerAt(sx * X, z, z % 16 === 0);
     // ön bağlantı: kalenin hendeğinden dış sur köşesine
-    for (let x = 9; x < X; x++) place(g, 'wall', sx * x, 0, F, H);
-    towerAt(sx * 8, F, false);
-    towerAt(sx * X, F, true); towerAt(sx * X, B, true);
+    for (let x = 9; x < X; x++) place(g, 'wall', sx * x, 0, F, H, OW);
+    towerAt(sx * 8, F, false, true);           // ön kuleler alçak: balistadan görüş açık
+    towerAt(sx * X, F, false, true); towerAt(sx * X, B, true);
   }
   for (let x = -X + 1; x < X; x++) {
     if (Math.abs(x) <= 1) continue;
     if (x % 8 === 0) { towerAt(x, B, x % 16 === 0); continue; }
-    place(g, 'wall', x, 0, B, H);
+    place(g, 'wall', x, 0, B, H, OW);
   }
   // büyük şehir kapısı
-  grandGate(g, 0, B, 2.6, 1.3);
+  grandGate(g, 0, B, 2.6, 1.55, 1.3);
   for (const x of [-1.3, 1.3]) emblem(place(g, 'flag-banner-long', x, 0.35, B - 0.72, H, 1.0), 1.36, 0, 0.44, [0.05]);
   g.add(roadMesh(2.8, 150, 0, B - 75.5));
-  // sur içindeki çimen alanı biraz daha koyu
-  const inner = new THREE.Mesh(new THREE.PlaneGeometry(2 * X, -B), new THREE.MeshStandardMaterial({ color: 0x7ba752, roughness: 1 }));
-  inner.rotation.x = -H; inner.position.set(0, 0.004, B / 2); inner.receiveShadow = true; root.add(inner);
+
   // birleştirme buildWorld sonunda tek seferde yapılır
 }
 
 // ---------------- Büyük kapı: geniş kemer + iki yanında kule ----------------
-function grandGate(g, x, z, s, ts) {
+function grandGate(g, x, z, s, ts, tsRef = ts) {
   place(g, 'wall-doorway', x, 0, z, H, s); place(g, 'wall-doorway', x, 0, z, -H, s);
   for (const sx of [-1, 1]) {
-    const tx = x + sx * s / 2; let y = 0;
+    const tx = x + sx * (s / 2 + (ts - tsRef) / 2); let y = 0;
     for (const p of ['tower-square-base', 'tower-square-mid-windows', 'tower-square-top']) { place(g, p, tx, y, z, 0, ts); y += 1.01 * ts; }
     emblem(place(g, 'flag', tx, y + 0.25, z, -H, 0.7), 0.7, -0.2, 0.26, [0.06, -0.06]);
   }
@@ -764,8 +820,7 @@ function buildNewDistricts(g, root, rnd, pick, house) {
   const flat = (w, d, x, z, color, y = 0.014) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color, roughness: 1 })); m.rotation.x = -H; m.position.set(x, y, z); m.receiveShadow = true; g.add(m); return m; };
   // büyük meydan + çeşme
   const PZ = -45;
-  const pl = new THREE.Mesh(new THREE.CircleGeometry(4.2, 40), new THREE.MeshStandardMaterial({ color: 0xd2c29e, roughness: 0.95 }));
-  pl.rotation.x = -H; pl.position.set(0, 0.018, PZ); pl.receiveShadow = true; g.add(pl);
+  g.add(paved(8.4, 8.4, 0, 0.045, PZ, 'square', new THREE.CircleGeometry(4.2, 40)));
   const stone = new THREE.MeshStandardMaterial({ color: 0xcfc6b4, roughness: 0.8 });
   const rim = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.14, 8, 32), stone); rim.rotation.x = H; rim.position.set(0, 0.16, PZ); rim.castShadow = true; g.add(rim);
   const basin = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.3, 0.18, 32), stone); basin.position.set(0, 0.06, PZ); g.add(basin);
@@ -801,6 +856,21 @@ function buildNewDistricts(g, root, rnd, pick, house) {
     for (let k = 0; k < 4; k++) { const arm = new THREE.Group(); arm.rotation.z = k * H; hub.add(arm); const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.7, 0.05), wood); bar.position.y = 0.85; bar.castShadow = true; arm.add(bar); const sail = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 1.25), bladeM); sail.position.set(0.22, 1.0, 0); sail.castShadow = true; arm.add(sail); }
     windmills.push(hub); resv(mx, mz, 2.4);
   }
+  // oyuncu evleri: 38. ara caddenin iki yanında 8 arsa (her oyuncunun kendi evi)
+  const homes = [];
+  const fenceM = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 1 });
+  [[-4.6, 1], [4.6, 1], [-8.2, 1], [8.2, 1], [-4.6, -1], [4.6, -1], [-8.2, -1], [8.2, -1]].forEach(([hx, side], i) => {
+    const hz = -38 + side * 3.0, ry = side > 0 ? Math.PI : 0, hs = 1.45;
+    let y = 0; for (const p of ['tower-square-base-color', 'tower-square-mid-windows']) { place(g, p, hx, y, hz, ry, hs); y += 1.01 * hs; }
+    place(g, i % 2 ? 'tower-square-top-roof-high-windows' : 'tower-square-top-roof-rounded', hx, y, hz, ry, hs);
+    // ön bahçe çiti ve kapı önü taşı
+    const fz = hz - side * 1.05;
+    for (const dx of [-0.75, 0.75]) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.22, 0.05), fenceM); f.position.set(hx + dx, 0.11, fz); f.castShadow = true; g.add(f); }
+    g.add(paved(0.9, 0.7, hx, 0.04, hz - side * 1.0, 'square'));
+    const sign = label('🏠 Boş ev', '#ffe9a8'); sign.position.set(hx, 2.6, hz - side * 1.0); sign.scale.set(1.5, 0.29, 1); root.add(sign);
+    homes.push({ pos: new THREE.Vector3(hx, 0, hz), door: new THREE.Vector3(hx, 0, hz - side * 1.35), ry: side > 0 ? Math.PI : 0, sign });
+    resv(hx, hz, 2.0);
+  });
   // ızgara mahalleler
   const nearStreet = (x, z) => Math.abs(x) < 2.1 || CROSS.some(c => Math.abs(z - c) < 2.0) || AVES.some(a => Math.abs(Math.abs(x) - a) < 2.0);
   const freeLot = (x, z) => {
@@ -825,7 +895,34 @@ function buildNewDistricts(g, root, rnd, pick, house) {
       for (let k = 0; k < 4; k++) { const r2 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.09, 0.16), crop); r2.position.set(px, 0.05, pz - 0.5 + k * 0.33); g.add(r2); }
     }
   }
-  // cadde lambaları (gece için)
-  return windmills;
+  return { windmills, homes };
 }
 let waterMat = null;
+
+// ---------------- Sur yolu ve avludan sura çıkan büyük taş merdivenler ----------------
+function buildWallWalk(g) {
+  const stone = new THREE.MeshStandardMaterial({ color: 0xf0dcc0, roughness: 0.85 });
+  const stoneD = new THREE.MeshStandardMaterial({ color: 0xd9b48e, roughness: 0.9 });
+  const add = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  const zc = (WALKW.z0 + WALKW.z1) / 2, zd = WALKW.z1 - WALKW.z0 + 0.02;
+  // seğirdim yolu: sur boyunca taş tabla + iç tarafta alçak korkuluk
+  add(WALKW.x * 2, 0.16, zd, stone, 0, WALK_Y - 0.08, zc);
+  add(WALKW.x * 2, 0.06, zd + 0.04, stoneD, 0, WALK_Y - 0.19, zc);
+  for (const sx of [-1, 1]) add(STAIR.x0 + 0.05, 0.22, 0.07, stoneD, sx * (STAIR.x0 + 0.05) / 2, WALK_Y + 0.11, WALKW.z0 + 0.03);
+  // kemerli destek sütunları (altından geçilir)
+  for (const x of [-3.9, -2.6, -1.3, 1.3, 2.6, 3.9]) { add(0.2, WALK_Y - 0.16, 0.2, stoneD, x, (WALK_Y - 0.16) / 2, WALKW.z0 + 0.12); addCollider(x, WALKW.z0 + 0.12, 0.16, false, WALK_Y - 0.5); }
+  // merdivenler: her basamak dolu taş blok
+  const N = 13, run = (STAIR.x1 - 0.2 - STAIR.x0) / N, dz = STAIR.z1 - STAIR.z0, zm = (STAIR.z0 + STAIR.z1) / 2;
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < N; i++) {
+      const h = (i + 1) / N * WALK_Y, x = sx * (STAIR.x0 + run * (i + 0.5));
+      add(run + 0.01, h, dz, i % 2 ? stone : stoneD, x, h / 2, zm);
+      add(run + 0.012, 0.03, dz + 0.02, stoneD, x, h + 0.003, zm); // basamak burnu
+    }
+    // üst sahanlık ve dış korkuluk
+    add(0.22, WALK_Y, dz, stone, sx * (STAIR.x1 - 0.1), WALK_Y / 2, zm);
+    const len = STAIR.x1 - STAIR.x0, ang = Math.atan2(WALK_Y, len - 0.2);
+    const rail = add(Math.hypot(len, WALK_Y) * 0.98, 0.18, 0.08, stoneD, sx * (STAIR.x0 + len / 2), WALK_Y / 2 + 0.2, STAIR.z0 + 0.04);
+    rail.rotation.z = sx * ang;
+  }
+}

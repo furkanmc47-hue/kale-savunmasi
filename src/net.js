@@ -7,7 +7,7 @@ const LETTERS = 'ABCDEFGHJKLMNPRSTUVYZ';
 export const ROLES = {
   komutan: { icon: '🏹', name: 'Komutan', desc: 'Balista (sol tık / Boşluk) ve kaynar yağ (Q)' },
   topcu:   { icon: '🪨', name: 'Topçu',   desc: 'Mancınık (tık / F), ok yağmuru ve eşyalar (R B G H)' },
-  kral:    { icon: '👑', name: 'Kral',    desc: 'Sahada asayla dövüşür, nutuk atar (V), şehir kurar (E)' },
+  kral:    { icon: '👑', name: 'Kral',    desc: 'Sahada yumruklarıyla dövüşür, nutuk atar (V), şehir kurar (E)' },
 };
 export const P_COLORS = [0xffe9a8, 0x6ad4ff, 0xff7ad0, 0x9cff6a];
 

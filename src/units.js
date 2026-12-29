@@ -143,9 +143,6 @@ export function figure(kind, color, doCompact = true) {
     for (let i = 0; i < 3; i++) cyl(q, 0.004, 0.004, 0.06, mat.white, -0.012 + i * 0.012, 0.11, 0, 3);
   }
   if (king) {
-    cyl(armR, 0.012, 0.012, 0.34, mat.gold, 0, -0.12, 0.03, 8);
-    sph(armR, 0.034, mat.gem, 0, 0.065, 0.03); // asa küresi
-    const ring = new THREE.Mesh(geo('kring', () => new THREE.TorusGeometry(0.035, 0.006, 6, 14)), mat.gold); ring.position.set(0, 0.065, 0.03); ring.rotation.x = Math.PI / 2; armR.add(ring);
     armR.rotation.x = -0.5;
   }
   if (kind === 'koylu') { box(body, 0.13, 0.12, 0.012, M(0xe8dcc0, { roughness: 1 }), 0, 0.22, 0.068); } // önlük
