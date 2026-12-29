@@ -102,6 +102,8 @@
   #hud.walking #weapons, #hud.walking #help { display:none; }
   #prompt { position:fixed; bottom:78px; left:50%; transform:translateX(-50%); font-size:18px; color:#ffe6a8; opacity:0; transition:opacity .2s; pointer-events:none; }
   #prompt.show { opacity:1; }
+  .srvRow { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; margin:4px 0; border:1px solid #a07a4066; border-radius:8px; background:#0002; }
+  .srvRow small { opacity:.7; margin-left:6px; } .srvRow button { padding:4px 10px; }
   #tailor { position:fixed; right:18px; top:50%; transform:translateY(-50%); display:none; flex-direction:column; gap:10px; padding:14px 16px; z-index:30; width:250px; }
   #tailor.show { display:flex; }
   #tailor .tt { font-size:18px; color:#ffe6a8; text-align:center; }
@@ -123,6 +125,12 @@
   #mission.done { color:#9fe07a; }
   #todTag { position:absolute; top:108px; left:16px; font-size:13px; opacity:.85; }
   #kingHp { position:absolute; bottom:64px; left:50%; transform:translateX(-50%); width:240px; padding:5px 10px; }
+  #hud:not(.walking) #kingHp { bottom:auto; top:140px; left:16px; transform:none; width:230px; }
+  #party { position:absolute; top:178px; left:16px; width:230px; padding:6px 10px; font-size:13px; }
+  #party .pRow { display:grid; grid-template-columns: 1fr 70px 26px; gap:6px; align-items:center; margin:2px 0; }
+  #party .pRow span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #party .pBar { height:8px; background:#3a0f0c; border-radius:4px; overflow:hidden; } #party .pBar div { height:100%; }
+  #hud.walking #party { top:140px; }
   #kingHpBar { position:relative; height:14px; background:#3a0f0c; border-radius:7px; overflow:hidden; }
   #kingHpFill { height:100%; width:100%; background:linear-gradient(90deg,#b8302a,#ff7a5a); }
   #kingHpText { position:absolute; inset:0; font-size:11px; line-height:14px; text-align:center; }
@@ -195,6 +203,7 @@
   <div id="bossWrap" style="display:none"><div id="bossName"></div><div id="bossBar"><div id="bossFill"></div></div></div>
   <div id="mission" class="chip" style="display:none"></div>
   <div id="todTag"></div>
+  <div id="party" class="chip" style="display:none"></div>
   <div id="kingHp" class="chip" style="display:none"><div id="kingHpBar"><div id="kingHpFill"></div><div id="kingHpText"></div></div></div>
 </div>
 
@@ -233,6 +242,7 @@
       <button id="recordsBtn" class="ghost">🏆 Başarımlar & Skorlar</button>
     </div>
     <div class="sub" style="margin:14px 0 0;font-size:14px">İlerleme her dalga sonunda otomatik kaydedilir · En iyi: <span id="menuBest">0</span>. dalga</div>
+    <div class="sub" style="margin:6px 0 0;font-size:10px;opacity:.45">Kenney Castle Kit, Quaternius (CC0) · "Knight" by Vaporworks (CC-BY 3.0)</div>
   </div>
 </div>
 
@@ -263,9 +273,11 @@
 <div id="mp" class="overlay">
   <div class="panel">
     <h2>👥 Birlikte Savun</h2>
-    <div class="sub">2–8 kişi aynı kaleyi korur. Altın ortaktır, herkes şehirde gezebilir ve kendi evi vardır.<br>Sunucun hep aynı kodla açılır; oyun sürerken de girilebilir, ilerleme kaydedilir.</div>
+    <div class="sub">2–8 kişi aynı kaleyi korur. Altın ortaktır, herkes şehirde gezebilir ve kendi evi vardır.<br>Birden çok sunucu kurabilirsin: her biri kendi adı, kodu ve kaydıyla açılır; oyun sürerken de girilebilir.</div>
     <div id="mpStart">
-      <button id="mpHost" class="big">🏰 Sunucumu Aç (kod <b id="srvCode"></b>)</button>
+      <div class="sect"><span>Sunucularım</span><span>birini seç ve aç</span></div>
+      <div id="srvRows"></div>
+      <div class="kingRow" style="margin-top:6px"><input id="srvName" maxlength="24" placeholder="Sunucu adı" spellcheck="false" style="width:170px"> <button id="srvAdd" class="ghost">➕ Yeni sunucu</button></div>
       <label class="sub" style="display:block;margin:8px 0 0"><input type="checkbox" id="fOnly"> Sadece arkadaşlarım girebilsin</label>
       <div class="kingRow" style="margin-top:12px">arkadaşının sunucu kodu: <input id="mpCode" maxlength="4" placeholder="ABCD" spellcheck="false"> <button id="mpJoin" class="big">Katıl</button></div>
       <div id="srvList" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px"></div>
@@ -286,6 +298,7 @@
     <div style="display:flex;gap:10px;justify-content:center">
       <button id="mpBack" class="ghost">Geri</button>
       <button id="mpLeave" class="ghost" style="display:none">Odadan Ayrıl</button>
+      <button id="mpClose" class="ghost" style="display:none">🔴 Sunucuyu Kapat</button>
     </div>
   </div>
 </div>
@@ -324,8 +337,7 @@
 </div>
 
 <div id="loading"><div class="box"><div id="loadText">Kale inşa ediliyor…</div><div class="bar"><div id="loadBar"></div></div></div></div>
-<div class="credit">Modeller: Kenney Castle Kit (CC0) · Karakterler: Quaternius (CC0) · "Knight" by Vaporworks (CC-BY 3.0, poly.pizza)</div>
 
-<script src="game.js?v=d6edc3e66b"></script>
+<script src="game.js?v=779537ec70"></script>
 </body>
 </html>

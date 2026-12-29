@@ -117,7 +117,7 @@ const TYPES = {
   dokcu:     { name: 'Düşman Okçu',    inf: 'dokcu',    hp: 22,  speed: 1.5,  reward: 7,  crew: 2, kind: 'ranged', range: 12, reload: 2.2, dmg: 1, proj: 'arrow', r: 0.3, h: 0.25, barY: 0.8 },
   zombi:     { name: 'Zombi',          inf: 'zombi', char: 'zombie',  hp: 34, speed: 0.9, reward: 7, crew: 0, kind: 'melee', dps: 2.2, r: 0.3, h: 0.25, barY: 0.95, night: true },
   iskelet:   { name: 'İskelet',        inf: 'iskelet', char: 'skeleton', hp: 24, speed: 1.7, reward: 7, crew: 0, kind: 'melee', dps: 2.6, r: 0.3, h: 0.25, barY: 0.95, night: true },
-  boss:      { name: 'Kuşatma Devi',   model: 'siege-tower', dead: 'siege-tower-demolished', hp: 760, speed: 0.4, reward: 240, crew: 8, kind: 'melee', dps: 9, r: 2.0, h: 2.4, barY: 5.6, scale: 1.8, boss: true },
+  boss:      { name: 'Kuşatma Devi',   model: 'siege-tower', dead: 'siege-tower-demolished', hp: 520, speed: 0.36, reward: 260, crew: 5, kind: 'melee', dps: 5, r: 2.0, h: 2.4, barY: 5.6, scale: 1.8, boss: true },
   trebuchet: { name: 'Büyük Mancınık', model: 'siege-trebuchet', dead: 'siege-trebuchet-demolished', hp: 115, speed: 0.6,  reward: 35, crew: 5, kind: 'ranged', range: 27, reload: 7.5, dmg: 11, proj: 'bigrock', r: 1.0, h: 0.9, arm: 'arm' }
 };
 
@@ -152,7 +152,7 @@ const S = {
   mode: 'loading', wave: 0, gold: 0, hp: 100, maxHp: 100, kills: 0, score: 0,
   up: {}, queue: [], spawnT: 0, waveActive: false, time: 0,
   bReload: 0, cReload: 0, oilCd: 0, shake: 0, aim: new THREE.Vector3(0, 0, 14), aimValid: true,
-  camYaw: 0, camDist: 6.2, view: 0, kingHp: 100, kingMax: 100, kingCd: 0, kingSwing: 0, speechCd: 0, kingCalm: 0, tod: 'day', clock: 40, raining: false, boss: null, mission: null, ws: { bal: 0, cat: 0, oil: 0, sold: 0, item: 0, tur: 0, king: 0, rain: 0, lost: 0, dmgTaken: 0, t: 0 }, items: {}, rainCd: 0, horn: 0, timers: [], shopTab: 'savunma', trainQ: [], trainT: 0, king: localStorage.getItem('kale_king') || '', outfit: (localStorage.getItem('kale_outfit') || '').slice(0, 3), mouseL: false, mouseR: false, best: +(localStorage.getItem('kale_best') || 0), speed: 1
+  camYaw: 0, camDist: 6.2, view: 0, kingHp: 100, kingMax: 100, kingCd: 0, kingSwing: 0, speechCd: 0, kingCalm: 0, tod: 'day', clock: 40, raining: false, boss: null, mission: null, ws: { bal: 0, cat: 0, oil: 0, sold: 0, item: 0, tur: 0, king: 0, rain: 0, lost: 0, dmgTaken: 0, t: 0 }, items: {}, rainCd: 0, horn: 0, timers: [], shopTab: 'savunma', trainQ: [], trainT: 0, king: localStorage.getItem('kale_king') || '', myHp: 100, outfit: (localStorage.getItem('kale_outfit') || '').slice(0, 3), mouseL: false, mouseR: false, best: +(localStorage.getItem('kale_best') || 0), speed: 1
 };
 const U = id => S.up[id] || 0;
 const stats = () => ({
@@ -321,6 +321,7 @@ function updateTraps(dt) {
 }
 
 // ---------------- Düşmanlar ----------------
+function setBar(b, f) { if (!b) return; f = clamp(f, 0, 1); b.visible = f < 0.999; b.userData.fg.scale.x = 1.2 * f; b.userData.fg.material.color.setHex(f > 0.5 ? 0x5ad04a : f > 0.25 ? 0xf0b030 : 0xff4a35); }
 function hpBar() {
   const mk = (c, cx, ro) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: c, depthTest: false, depthWrite: false, transparent: true })); s.center.set(cx, 0.5); s.renderOrder = ro; return s; };
   const g = new THREE.Group(); const bg = mk(0x1a1410, 0.5, 20); bg.scale.set(1.24, 0.16, 1);
@@ -342,8 +343,8 @@ function spawnEnemy(type, near) {
   else if (T.inf) { const f = enemyFigure(T.char ? 'kalkan' : T.inf); f.rotation.y = Math.PI / 2; m = new THREE.Group(); m.add(f); m.userData.fig = f; }
   else { m = model(T.model, true); if (T.scale) m.scale.setScalar(T.scale); }
   obj.add(m);
-  const hpMul = (1 + 0.1 * (S.wave - 1) + 0.006 * (S.wave - 1) ** 2) * (T.boss ? 0.85 + 0.45 * Math.max(0, Math.floor(S.wave / 5) - 1) : 1);
-  const e = { id: ++uid, type, T, obj, m, pos: obj.position, hp: T.hp * hpMul, maxHp: T.hp * hpMul, alive: true, state: 'move', reload: rand(0.5, 1.5), vel: new THREE.Vector3(), wobble: rand(0, TAU), special: T.boss ? 11 : 6, av };
+  const hpMul = (1 + 0.1 * (S.wave - 1) + 0.006 * (S.wave - 1) ** 2) * (T.boss ? 0.6 + 0.4 * Math.max(0, Math.floor(S.wave / 5) - 1) : 1);
+  const e = { id: ++uid, type, T, obj, m, pos: obj.position, hp: T.hp * hpMul, maxHp: T.hp * hpMul, alive: true, state: 'move', reload: rand(0.5, 1.5), vel: new THREE.Vector3(), wobble: rand(0, TAU), special: T.boss ? 16 : 6, av };
   e.wheels = []; if (!T.inf) m.traverse(o => { if (o.name === 'wheel') e.wheels.push(o); });
   e.arm = T.arm ? m.getObjectByName(T.arm) : null; if (e.arm) e.arm.userData.rz = e.arm.rotation.z;
   e.ramNode = T.inf ? null : m.getObjectByName('ram'); if (e.ramNode) e.ramNode.userData.x0 = e.ramNode.position.x;
@@ -395,7 +396,7 @@ function kill(e) {
     if (T.boss) { fx.fire(c, 40); S.shake = 1; for (let i = 1; i < 4; i++) S.timers.push({ t: i * 0.35, fn: () => { const p = c.clone().add(new THREE.Vector3(rand(-1.5, 1.5), rand(0, 2), rand(-1, 1))); fx.fire(p, 20); fx.debris(p, 20); sfx.crash(0.8); } }); }
     sfx.crash(Math.min(1, 0.4 + 12 / (8 + camera.position.distanceTo(e.pos))));
   }
-  const reward = Math.round(T.reward * (1 + 0.05 * (S.wave - 1)));
+  const reward = Math.round(Math.max(10, T.reward * 1.5) * (1 + 0.06 * (S.wave - 1)));
   if (NET.guest) { if (T.boss) S.boss = null; floatText(e.pos.clone().setY(e.pos.y + (T.barY ?? T.h * 2 + 0.9) + 0.6), '+' + reward + ' altın', '#ffd34d', T.boss ? 2 : 1.4); setTimeout(() => sfx.coin(0.8), 150); return; }
   S.gold += reward; S.kills++; S.score += reward * 10;
   floatText(e.pos.clone().setY(e.pos.y + (T.barY ?? T.h * 2 + 0.9) + 0.6), '+' + reward + ' altın', '#ffd34d', T.boss ? 2 : 1.4);
@@ -540,10 +541,10 @@ function updateEnemies(dt) {
       e.special -= dt;
       if (e.special <= 0) {
         const bt = Math.max(1, Math.floor(S.wave / 5)); // boss kademesi: ilk boss (5. dalga) en yumuşağı
-        e.special = Math.max(8, 14 - bt * 1.5);
-        for (let k = 0; k < Math.min(4, 1 + bt); k++) S.timers.push({ t: k * 0.3, fn: () => { if (!e.alive) return; const from = e.pos.clone().setY(4); const to = new THREE.Vector3(rand(-4.6, 4.6), rand(0.5, 1.3), 0.55); const t = 1.6; spawnProj({ kind: 'erock', owner: 'e', pos: from, vel: solveVel(from, to, t), mesh: makeRock(0.32), dmg: 2 + bt, tmax: t, target: to, big: true, spin: new THREE.Vector3(3, 2, 1) }); sfx.creak(0.6); } });
-        for (let k = 0; k < Math.min(4, bt); k++) spawnEnemy(Math.random() < 0.6 ? 'merdiven' : 'kalkan', e.pos);
-        floatText(e.pos.clone().setY(6), 'Askerler iniyor!', '#ff8a7a', 1.2);
+        e.special = Math.max(10, 18 - bt * 1.5);
+        for (let k = 0; k < Math.min(3, bt); k++) S.timers.push({ t: k * 0.3, fn: () => { if (!e.alive) return; const from = e.pos.clone().setY(4); const to = new THREE.Vector3(rand(-4.6, 4.6), rand(0.5, 1.3), 0.55); const t = 1.6; spawnProj({ kind: 'erock', owner: 'e', pos: from, vel: solveVel(from, to, t), mesh: makeRock(0.32), dmg: 1 + bt, tmax: t, target: to, big: true, spin: new THREE.Vector3(3, 2, 1) }); sfx.creak(0.6); } });
+        for (let k = 0; k < Math.min(3, bt - 1); k++) spawnEnemy(Math.random() < 0.6 ? 'merdiven' : 'kalkan', e.pos); // ilk boss asker indirmez
+        floatText(e.pos.clone().setY(6), bt > 1 ? 'Askerler iniyor!' : 'Taş atıyor!', '#ff8a7a', 1.2);
       }
     }
     e.atkFlag = attacking;
@@ -682,6 +683,7 @@ let kingAv = null, kingAvWrap = null;
 function setupAvatars() {
   if (!charsReady()) return;
   kingAv = makeAvatar('kral', S.outfit); kingAvWrap = new THREE.Group(); kingAvWrap.add(kingAv.root); kingAvWrap.visible = false; W.king.add(kingAvWrap);
+  kingAvWrap.userData.bar = hpBar(); kingAvWrap.userData.bar.scale.setScalar(0.5); kingAvWrap.userData.bar.position.y = 0.88; kingAvWrap.add(kingAvWrap.userData.bar);
 }
 // tahttaki kral (oturan figür) ↔ sahadaki kral (animasyonlu karakter)
 function syncKingVisual(dt) {
@@ -691,7 +693,7 @@ function syncKingVisual(dt) {
   if (!out) return;
   const want = (KW() ? S.outfit : RK.o) || '';
   if (kingAv.outfit !== want) { kingAvWrap.remove(kingAv.root); kingAv = makeAvatar('kral', want); kingAvWrap.add(kingAv.root); }
-  kingAvWrap.scale.setScalar(1 / W.king.scale.x);
+  kingAvWrap.scale.setScalar(1 / W.king.scale.x); setBar(kingAvWrap.userData.bar, S.kingHp / S.kingMax);
   const st = KW() ? { mv: S.kingMoving, run: !!(keys.ShiftLeft || keys.ShiftRight), sw: S.kingSwing > 0, wave: S.waveT > 0 } : { mv: !!RK.mv, run: !!RK.run, sw: !!RK.sw, wave: !!RK.wv };
   kingAv.update(dt, st);
 }
@@ -704,13 +706,14 @@ function makeMyAvatar() {
   if (charsReady()) { MY.av = makeAvatar(role, S.outfit); MY.obj.add(MY.av.root); }
   else { const f = figure(role === 'komutan' ? 'sovalye' : role === 'topcu' ? 'okcu' : 'piyade'); MY.obj.add(f); MY.av = null; }
   MY.label = label(S.myName || S.king, '#bfe8ff'); MY.label.scale.set(1.3, 0.24, 1); MY.label.position.y = 1.0; MY.obj.add(MY.label);
+  MY.bar = hpBar(); MY.bar.scale.setScalar(0.5); MY.bar.position.y = 0.88; MY.obj.add(MY.bar);
   scene.add(MY.obj);
 }
 // diğer oyuncuların karakterleri
 const OTHERS = new Map();
 function syncOthers(list) {
   const seen = new Set();
-  for (const [pid, role, x, z, ry, mv, run, sw, of = ''] of list) {
+  for (const [pid, role, x, z, ry, mv, run, sw, of = '', hp = 100] of list) {
     if (pid === NET.pid) continue; seen.add(pid);
     let o = OTHERS.get(pid);
     if (!o || o.role !== role || o.of !== of) {
@@ -719,12 +722,14 @@ function syncOthers(list) {
       if (av) obj.add(av.root); else obj.add(figure('piyade'));
       const pl = NET.players.find(p => p.pid === pid), lb = label((pl && pl.name) || 'Oyuncu', '#' + P_COLORS[pid % 4].toString(16).padStart(6, '0'));
       lb.scale.set(1.3, 0.24, 1); lb.position.y = 1.0; obj.add(lb);
+      const bar = hpBar(); bar.scale.setScalar(0.5); bar.position.y = 0.88; obj.add(bar); obj.userData.bar = bar;
       obj.position.set(x, groundY(x, z), z); scene.add(obj);
       if (o) { obj.position.copy(o.obj.position); obj.rotation.y = o.obj.rotation.y; }
       o = { obj, av, role, of, lb, name: pl && pl.name, tx: o && o.tx, tz: o && o.tz, try: o && o.try }; OTHERS.set(pid, o);
     }
     const pl = NET.players.find(p => p.pid === pid); if (pl && pl.name !== o.name) { o.name = pl.name; o.lb.userData.set(pl.name); }
     o.tx = x; o.tz = z; o.try = ry; o.st = { mv, run, sw };
+    o.hp = hp; setBar(o.obj.userData.bar, hp / 100);
   }
   for (const [pid, o] of OTHERS) if (!seen.has(pid)) { scene.remove(o.obj); OTHERS.delete(pid); }
 }
@@ -741,8 +746,8 @@ function updateOthers(dt) {
 // kral olmayan oyuncuların listesi (oda sahibi yayınlar)
 function avList() {
   const L = [];
-  if (S.walk && !S.walkAsKing && MY.obj) L.push([NET.pid, myRole(), r2(MY.obj.position.x), r2(MY.obj.position.z), r2(MY.obj.rotation.y), S.kingMoving ? 1 : 0, keys.ShiftLeft || keys.ShiftRight ? 1 : 0, S.pSwing > 0 ? 1 : 0, S.outfit]);
-  if (NET.host) for (const p of NET.players) if (p.pid && p.av && p.av.w) L.push([p.pid, p.role || 'yok', p.av.x, p.av.z, p.av.ry, p.av.mv, p.av.run, p.av.sw, String(p.av.o || '').slice(0, 3)]);
+  if (S.walk && !S.walkAsKing && MY.obj) L.push([NET.pid, myRole(), r2(MY.obj.position.x), r2(MY.obj.position.z), r2(MY.obj.rotation.y), S.kingMoving ? 1 : 0, keys.ShiftLeft || keys.ShiftRight ? 1 : 0, S.pSwing > 0 ? 1 : 0, S.outfit, Math.round(S.myHp)]);
+  if (NET.host) for (const p of NET.players) if (p.pid && p.av && p.av.w) L.push([p.pid, p.role || 'yok', p.av.x, p.av.z, p.av.ry, p.av.mv, p.av.run, p.av.sw, String(p.av.o || '').slice(0, 3), +p.av.hp || 100]);
   return L;
 }
 // kral olmayanın kılıç darbesi (herkes savaşabilir)
@@ -773,7 +778,7 @@ function updateRemoteKing(dt) {
   W.kingLabel.position.set(k.position.x, k.position.y + 1.2, k.position.z);
 }
 const kingState = () => ({ w: 1, x: r2(W.king.position.x), z: r2(W.king.position.z), ry: r2(W.king.rotation.y), mv: S.kingMoving ? 1 : 0, sw: S.kingSwing > 0 ? 1 : 0, run: keys.ShiftLeft || keys.ShiftRight ? 1 : 0, wv: S.waveT > 0 ? 1 : 0, o: S.outfit });
-const myAvState = () => ({ w: 1, x: r2(MY.obj.position.x), z: r2(MY.obj.position.z), ry: r2(MY.obj.rotation.y), mv: S.kingMoving ? 1 : 0, sw: S.pSwing > 0 ? 1 : 0, run: keys.ShiftLeft || keys.ShiftRight ? 1 : 0, o: S.outfit });
+const myAvState = () => ({ w: 1, x: r2(MY.obj.position.x), z: r2(MY.obj.position.z), ry: r2(MY.obj.rotation.y), mv: S.kingMoving ? 1 : 0, sw: S.pSwing > 0 ? 1 : 0, run: keys.ShiftLeft || keys.ShiftRight ? 1 : 0, o: S.outfit, hp: Math.round(S.myHp) });
 function enterWalk() {
   if (S.walk || !(S.mode === 'play' || S.mode === 'shop')) return;
   S.walk = true; S.walkAsKing = meKing(); KC.yaw = 0; KC.face = 0;
@@ -826,6 +831,17 @@ function updateKing(dt) {
     animateFigure(k, KC.t, S.kingMoving, S.kingSwing > 0);
     if (S.kingSwing > 0) { S.kingSwing -= dt; k.userData.armR.rotation.x = -2.4 + (0.35 - S.kingSwing) / 0.35 * 2.6; } else k.userData.armR.rotation.x = -0.5;
   } else if (MY.av) MY.av.update(dt, { mv: S.kingMoving, run: !!(keys.ShiftLeft || keys.ShiftRight), sw: S.pSwing > 0 });
+  if (!isK) { // kral olmayan oyuncunun canı: yakındaki düşmanlar yaralar, uzaklaşınca iyileşir
+    let hurt = 0;
+    if (S.mode === 'play') for (const e of enemies) if (e.alive && e.pos.y < 0.6) { const d = Math.hypot(e.pos.x - k.position.x, e.pos.z - k.position.z); if (d < e.T.r + 0.45) hurt += (e.T.dps || 2) * 0.7 + (e.T.inf ? 1 : 0); }
+    if (hurt) { S.myHp -= hurt * dt; S.myCalm = 0; if (Math.random() < dt * 2) { sfx.hit(0.4); $('hurt').style.opacity = 0.45; setTimeout(() => ($('hurt').style.opacity = 0), 140); } }
+    else { S.myCalm = (S.myCalm || 0) + dt; if (S.myCalm > 3) S.myHp = Math.min(100, S.myHp + dt * 4); }
+    if (S.myHp <= 0) {
+      S.myHp = 100; const h = myHome(), sp = h && !S.waveActive ? h.door : new THREE.Vector3(-0.8, 0, -3.2);
+      k.position.copy(sp); flashMsg('💫 Yaralandın! Kaleye taşındın, canın yenilendi'); sfx.bad();
+    }
+    setBar(MY.bar, S.myHp / 100);
+  }
   k.position.y += (groundY(k.position.x, k.position.z, k.position.y) - k.position.y) * Math.min(1, dt * 14);
   if (isK) W.kingLabel.position.set(k.position.x, k.position.y + 1.2, k.position.z);
   // yakındaki yerler
@@ -1096,7 +1112,7 @@ function waveList(n) {
   for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; }
   // ağır makineler biraz sonra gelsin
   L.sort((a, b) => (a === 'trebuchet' || a === 'tower' ? 1 : 0) - (b === 'trebuchet' || b === 'tower' ? 1 : 0) + rand(-0.6, 0.6));
-  if (n % 5 === 0) L.splice(Math.floor(L.length * 0.35), 0, 'boss');
+  if (n % 5 === 0) { L.length = Math.ceil(L.length * 0.7); L.splice(Math.floor(L.length * 0.35), 0, 'boss'); } // boss dalgasında diğer düşmanlar daha az
   return L;
 }
 function startWave() {
@@ -1395,14 +1411,32 @@ function updateHud() {
   updateExtraHud();
 }
 function updateExtraHud() {
+  // can göstergesi: oyun sırasında hep görünür (kralsan kralın canı, değilsen kendi canın)
+  const inGame = S.mode === 'play' || S.mode === 'shop', amKing = S.walk ? S.walkAsKing : meKing();
+  $('kingHp').style.display = inGame ? '' : 'none';
+  if (inGame) {
+    const hp = amKing ? S.kingHp / S.kingMax : S.myHp / 100;
+    $('kingHpFill').style.width = (100 * clamp(hp, 0, 1)) + '%';
+    $('kingHpText').textContent = amKing ? `👑 Kral ${S.king} · ${Math.ceil(S.kingHp)}` : `${(ROLES[myRole()] || { icon: '🧍' }).icon} ${S.myName || S.king} · ${Math.ceil(S.myHp)}`;
+  }
+  // çok oyunculu: herkesin canı
+  const party = $('party');
+  if (NET.on && inGame) {
+    const king = NET.roleOwner('kral');
+    party.style.display = '';
+    party.innerHTML = NET.players.map(p => {
+      const isK = king && king.pid === p.pid, me = p.pid === NET.pid;
+      const hp = isK ? S.kingHp / S.kingMax * 100 : me ? S.myHp : (OTHERS.get(p.pid) ? OTHERS.get(p.pid).hp ?? 100 : 100);
+      const col = hp > 50 ? '#5ad04a' : hp > 25 ? '#f0b030' : '#ff4a35';
+      return `<div class="pRow"><span>${p.role ? ROLES[p.role].icon : '🧍'} ${esc(p.name)}${me ? ' (sen)' : ''}</span><div class="pBar"><div style="width:${clamp(hp, 0, 100)}%;background:${col}"></div></div><b>${Math.ceil(hp)}</b></div>`;
+    }).join('');
+  } else party.style.display = 'none';
   const bo = S.boss && S.boss.alive ? S.boss : null;
   $('bossWrap').style.display = bo ? '' : 'none';
   if (bo) { $('bossName').textContent = '☠ ' + bo.name; $('bossFill').style.width = (100 * Math.max(0, bo.hp) / bo.maxHp) + '%'; }
   const m = S.mission;
   $('mission').style.display = m && S.mode === 'play' ? '' : 'none';
   if (m) { $('mission').textContent = (m.done ? '✔ ' : '🎯 ') + m.label + (m.done ? '' : missionProgress()) + ` · ${m.reward}🪙`; $('mission').classList.toggle('done', !!m.done); }
-  $('kingHp').style.display = KW() ? '' : 'none';
-  if (KW()) { $('kingHpFill').style.width = (100 * S.kingHp / S.kingMax) + '%'; $('kingHpText').textContent = `👑 ${Math.ceil(S.kingHp)}`; }
   const half = DAY_LEN / 2, left = S.clock < half ? half - S.clock : DAY_LEN - S.clock, mm = Math.floor(left / 60), ss = String(Math.floor(left % 60)).padStart(2, '0');
   const ph = S.clock < half ? (S.clock < DAY_LEN * 0.03 ? '🌅 Şafak' : S.tod === 'dusk' ? '🌇 Akşam' : '☀ Gündüz') : '🌙 Gece';
   $('todTag').textContent = `${ph} · ${S.clock < half ? 'geceye' : 'sabaha'} ${mm}:${ss}` + (S.raining ? ' · 🌧 Yağmur (ateş zayıf)' : '');
@@ -1423,7 +1457,7 @@ function openShop() {
 // ---------------- Kayıt ----------------
 const SAVE_KEY = 'kale_save_v1', SERVER_KEY = 'kale_server_v1';
 // çok oyunculuda oda sahibinin sunucu ilerlemesi ayrı tutulur (kaybedince o dalgadan devam edilir)
-const skey = () => NET.host ? SERVER_KEY : SAVE_KEY;
+const skey = () => NET.host ? srvKey(CUR_SRV) : SAVE_KEY;
 function saveGame() {
   if (NET.guest) return;
   const data = { wave: S.wave, gold: S.gold, hp: S.hp, maxHp: S.maxHp, kills: S.kills, score: S.score, up: S.up,
@@ -1747,16 +1781,35 @@ const MAX_PLAYERS = 8;
 const rndCode = (n, L = 'ABCDEFGHJKLMNPRSTUVYZ') => Array.from({ length: n }, () => L[Math.floor(Math.random() * L.length)]).join('');
 const MY_UID = localStorage.getItem('kale_uid') || (() => { const u = rndCode(6, 'ABCDEFGHJKLMNPRSTUVYZ23456789'); localStorage.setItem('kale_uid', u); return u; })();
 const SRV_CODE = localStorage.getItem('kale_srv') || (() => { const c = rndCode(4); localStorage.setItem('kale_srv', c); return c; })();
+// Birden çok isimli sunucu: her birinin kendi kodu ve kendi kaydı var
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SRVS = JSON.parse(localStorage.getItem('kale_srvs') || '[]');
+if (!SRVS.length) SRVS.push({ code: SRV_CODE, name: 'Benim Sunucum' });
+const saveSrvs = () => localStorage.setItem('kale_srvs', JSON.stringify(SRVS));
+const srvKey = sv => sv ? (sv.code === SRV_CODE ? SERVER_KEY : SERVER_KEY + '_' + sv.code) : SERVER_KEY; // ilk sunucu eski kaydı kullanır
+let CUR_SRV = SRVS[0];
+function renderServers() {
+  $('srvRows').innerHTML = SRVS.map((sv, i) => { const d = readSave(srvKey(sv)); return `<div class="srvRow"><b>${esc(sv.name)}</b> <small>kod ${sv.code}${d ? ' · ' + (d.wave + 1) + '. dalga' : ''}</small>
+    <span><button class="ghost" data-sopen="${i}">▶ Aç</button> <button class="ghost" data-sren="${i}" title="Yeniden adlandır">✏</button>${SRVS.length > 1 ? ` <button class="ghost" data-sdel="${i}" title="Sil">🗑</button>` : ''}</span></div>`; }).join('');
+  for (const b of document.querySelectorAll('[data-sopen]')) b.onclick = () => openServer(SRVS[+b.dataset.sopen]);
+  for (const b of document.querySelectorAll('[data-sren]')) b.onclick = () => { const sv = SRVS[+b.dataset.sren]; $('srvName').value = sv.name; $('srvName').focus(); MP.renaming = sv; $('srvAdd').textContent = '✔ Adı kaydet'; };
+  for (const b of document.querySelectorAll('[data-sdel]')) b.onclick = () => { const i = +b.dataset.sdel, sv = SRVS[i]; if (MP.delAsk !== sv) { MP.delAsk = sv; mpStatus(`"${sv.name}" silinsin mi? Silmek için 🗑 tuşuna tekrar bas (kaydı da silinir).`, true); return; } localStorage.removeItem(srvKey(sv)); SRVS.splice(i, 1); saveSrvs(); MP.delAsk = null; mpStatus('Sunucu silindi'); renderServers(); };
+}
+function openServer(sv) {
+  sfx.click(); applyKing(); S.myName = S.king; CUR_SRV = sv;
+  mpStatus(`"${sv.name}" açılıyor…`); hostRoom(hostHandlers(), sv.code);
+}
 const FR = { only: localStorage.getItem('kale_fonly') === '1', list: JSON.parse(localStorage.getItem('kale_friends') || '[]') };
 const saveFriends = () => { localStorage.setItem('kale_friends', JSON.stringify(FR.list)); localStorage.setItem('kale_fonly', FR.only ? '1' : '0'); };
 function addFriend(uid, name) { uid = String(uid || '').trim().toUpperCase(); if (!/^[A-Z0-9]{6}$/.test(uid) || FR.list.some(f => f.uid === uid)) return false; FR.list.push({ uid, name: name || uid }); saveFriends(); return true; }
-function rememberServer(code) { const L = JSON.parse(localStorage.getItem('kale_servers') || '[]').filter(c => c !== code); L.unshift(code); localStorage.setItem('kale_servers', JSON.stringify(L.slice(0, 5))); }
+const joinedList = () => JSON.parse(localStorage.getItem('kale_servers') || '[]').map(x => typeof x === 'string' ? { code: x, name: '' } : x);
+function rememberServer(code, name) { const L = joinedList(), old = L.find(x => x.code === code); const nm = name || (old && old.name) || ''; const R = L.filter(x => x.code !== code); R.unshift({ code, name: String(nm).slice(0, 24) }); localStorage.setItem('kale_servers', JSON.stringify(R.slice(0, 8))); }
 function renderFriends() {
-  $('myUid').textContent = MY_UID; $('srvCode').textContent = SRV_CODE; $('fOnly').checked = FR.only;
-  $('fList').innerHTML = FR.list.length ? FR.list.map((f, i) => `<span class="mpP">${f.name} <small>${f.uid}</small> <a data-fdel="${i}" style="cursor:pointer">✖</a></span>`).join('') : '<span class="sub" style="margin:0">Henüz arkadaş yok</span>';
+  $('myUid').textContent = MY_UID; $('fOnly').checked = FR.only; renderServers();
+  $('fList').innerHTML = FR.list.length ? FR.list.map((f, i) => `<span class="mpP">${esc(f.name)} <small>${esc(f.uid)}</small> <a data-fdel="${i}" style="cursor:pointer">✖</a></span>`).join('') : '<span class="sub" style="margin:0">Henüz arkadaş yok</span>';
   for (const a of document.querySelectorAll('[data-fdel]')) a.onclick = () => { FR.list.splice(+a.dataset.fdel, 1); saveFriends(); renderFriends(); };
-  const L = JSON.parse(localStorage.getItem('kale_servers') || '[]');
-  $('srvList').innerHTML = L.map(c => `<button class="ghost" data-srv="${c}">↪ ${c}</button>`).join('');
+  const L = joinedList();
+  $('srvList').innerHTML = L.map(x => `<button class="ghost" data-srv="${esc(x.code)}">↪ ${x.name ? esc(x.name) + ' · ' : ''}${esc(x.code)}</button>`).join('');
   for (const b of document.querySelectorAll('[data-srv]')) b.onclick = () => { $('mpCode').value = b.dataset.srv; $('mpJoin').click(); };
 }
 function hostHandlers() {
@@ -1790,7 +1843,7 @@ function hostHandlers() {
   };
 }
 function lobbyBroadcast() {
-  NET.broadcast({ t: 'lobby', players: NET.players.map(({ pid, name, role }) => ({ pid, name, role })), code: NET.code, started: NET.started, king: S.king });
+  NET.broadcast({ t: 'lobby', players: NET.players.map(({ pid, name, role }) => ({ pid, name, role })), code: NET.code, started: NET.started, king: S.king, sname: CUR_SRV && CUR_SRV.name });
   renderMp(); updateMpChip();
 }
 function hostMsg(conn, m) {
@@ -1832,16 +1885,18 @@ function guestHandlers() {
   return {
     open() { NET.send({ t: 'hello', name: S.myName, uid: MY_UID }); mpStatus('Odaya bağlandın!'); rememberServer(NET.code); renderMp(); },
     data(m) { guestMsg(m); },
-    close() { const was = NET.started; leaveMp(); banner('Bağlantı koptu', was ? 'Oda sahibi oyundan ayrıldı' : 'Oda kapandı', true); },
+    close() { const was = NET.started, cl = MP.srvClosed; MP.srvClosed = false; leaveMp(); if (cl) { openMpPanel(); mpStatus('🔴 Sunucu sahibi sunucuyu kapattı. Açılınca aynı kodla tekrar katılabilirsin.', true); } else banner('Bağlantı koptu', was ? 'Oda sahibi oyundan ayrıldı' : 'Oda kapandı', true); },
     error(t) { mpStatus(t, true); renderMp(); },
   };
 }
 function guestMsg(m) {
   if (m.t === 'welcome') { NET.pid = m.pid; }
+  else if (m.t === 'closed') { MP.srvClosed = true; }
   else if (m.t === 'full') { mpStatus('Sunucu dolu (en fazla ' + MAX_PLAYERS + ' kişi)', true); }
   else if (m.t === 'deny') { mpStatus('Bu sunucuya yalnızca sahibinin arkadaşları girebilir. Arkadaş kodunu ona gönder: ' + MY_UID, true); }
   else if (m.t === 'lobby') {
     NET.players = m.players; NET.started = m.started;
+    if (m.sname && m.sname !== NET.sname) { NET.sname = String(m.sname).slice(0, 24); rememberServer(NET.code, NET.sname); }
     if (S.walk && S.walkAsKing !== meKing()) exitWalk();
     setKingName(m.king); renderMp(); updateMpChip();
   }
@@ -1994,19 +2049,21 @@ function renderMp() {
   const me = NET.me();
   $('mpRoles').innerHTML = Object.entries(ROLES).map(([id, r]) => {
     const o = NET.roleOwner(id), mine = o && o.pid === NET.pid;
-    return `<button class="card mpRole ${mine ? 'mine' : ''}" data-role="${id}" ${o && !mine ? 'disabled' : ''}><div class="cName">${r.icon} ${r.name}</div><div class="cDesc">${r.desc}</div><div class="cCost">${o ? (mine ? '✔ Sen' : o.name) : 'Boş — seçmek için tıkla'}</div></button>`;
+    return `<button class="card mpRole ${mine ? 'mine' : ''}" data-role="${id}" ${o && !mine ? 'disabled' : ''}><div class="cName">${r.icon} ${r.name}</div><div class="cDesc">${r.desc}</div><div class="cCost">${o ? (mine ? '✔ Sen' : esc(o.name)) : 'Boş — seçmek için tıkla'}</div></button>`;
   }).join('');
   for (const b of document.querySelectorAll('[data-role]')) b.onclick = () => {
     const r = b.dataset.role, cur = me && me.role === r ? null : r;
     sfx.click();
     if (NET.host) setRole(NET.me(), cur); else NET.send({ t: 'role', r: cur });
   };
-  $('mpPlayers').innerHTML = NET.players.map(p => `<span class="mpP" style="border-color:#${P_COLORS[p.pid % 4].toString(16).padStart(6, '0')}">${p.pid === 0 ? '🏠 ' : ''}${p.name}${p.pid === NET.pid ? ' (sen)' : ''} · ${p.role ? ROLES[p.role].icon + ' ' + ROLES[p.role].name : 'rolsüz'}${NET.host && p.uid && !FR.list.some(f => f.uid === p.uid) ? ` <a data-fadd="${p.pid}" style="cursor:pointer">➕ arkadaş</a>` : ''}</span>`).join('');
+  $('mpPlayers').innerHTML = NET.players.map(p => `<span class="mpP" style="border-color:#${P_COLORS[p.pid % 4].toString(16).padStart(6, '0')}">${p.pid === 0 ? '🏠 ' : ''}${esc(p.name)}${p.pid === NET.pid ? ' (sen)' : ''} · ${p.role ? ROLES[p.role].icon + ' ' + ROLES[p.role].name : 'rolsüz'}${NET.host && p.uid && !FR.list.some(f => f.uid === p.uid) ? ` <a data-fadd="${p.pid}" style="cursor:pointer">➕ arkadaş</a>` : ''}</span>`).join('');
   for (const a of document.querySelectorAll('[data-fadd]')) a.onclick = () => { const p = NET.players.find(q => q.pid === +a.dataset.fadd); if (p && addFriend(p.uid, p.name)) { sfx.coin(0.5); renderMp(); renderFriends(); } };
   $('mpGo').style.display = NET.host && !NET.started ? '' : 'none';
   $('mpWait').style.display = NET.guest && !NET.started ? '' : 'none';
   $('mpBack').textContent = NET.started ? 'Oyuna Dön' : 'Odadan Ayrıl';
-  $('mpLeave').style.display = NET.started ? '' : 'none';
+  $('mpLeave').style.display = NET.started && !NET.host ? '' : 'none';
+  $('mpClose').style.display = NET.host ? '' : 'none';
+  $('mpCodeShow').textContent = (NET.host ? (CUR_SRV ? CUR_SRV.name + ' · ' : '') : (NET.sname ? NET.sname + ' · ' : '')) + NET.code + (NET.host ? ' 🟢 açık' : '');
 }
 function updateMpChip() {
   const el = $('mpChip'); el.style.display = NET.on ? '' : 'none'; if (!NET.on) return;
@@ -2015,7 +2072,7 @@ function updateMpChip() {
   el.title = NET.players.map(p => p.name + (p.role ? ' — ' + ROLES[p.role].name : '')).join('\n');
 }
 function leaveMp() {
-  const wasOn = NET.on;
+  const wasOn = NET.on; NET.sname = '';
   leaveRoom();
   for (const m of MP.aims.values()) scene.remove(m); MP.aims.clear();
   syncOthers([]);
@@ -2024,8 +2081,25 @@ function leaveMp() {
   if (wasOn) { applyKing(); resetGame(); }
   S.mode = 'menu'; showOnly('menu'); refreshMenu();
 }
+// Sunucuyu kapat: herkese haber ver, ilerlemeyi sakla, tekrar açılabilir
+function closeServer() {
+  if (!NET.host) return;
+  if (NET.started && !S.waveActive) saveGame(); // dalga ortasındaysa son dalga başı kaydı geçerli kalır
+  NET.broadcast({ t: 'closed' });
+  setTimeout(() => {
+    leaveMp(); openMpPanel();
+    mpStatus('🔴 Sunucu kapatıldı. İlerleme kayıtlı — tekrar açmak için sunucunun yanındaki ▶ Aç.');
+  }, 300);
+}
+$('mpClose').onclick = () => { sfx.click(); closeServer(); };
 $('mpBtn').onclick = () => { audioInit(); sfx.click(); applyKing(); mpStatus(''); openMpPanel(); };
-$('mpHost').onclick = () => { sfx.click(); applyKing(); S.myName = S.king; mpStatus('Sunucu açılıyor…'); hostRoom(hostHandlers(), SRV_CODE); };
+$('srvAdd').onclick = () => {
+  sfx.click(); const nm = $('srvName').value.trim().slice(0, 24);
+  if (!nm) { mpStatus('Sunucuya bir isim yaz', true); return; }
+  if (MP.renaming) { MP.renaming.name = nm; MP.renaming = null; $('srvAdd').textContent = '➕ Yeni sunucu'; }
+  else { if (SRVS.length >= 6) { mpStatus('En fazla 6 sunucu olabilir', true); return; } let c; do c = rndCode(4); while (SRVS.some(x => x.code === c)); SRVS.push({ code: c, name: nm }); }
+  $('srvName').value = ''; saveSrvs(); renderServers();
+};
 $('fOnly').onchange = () => { FR.only = $('fOnly').checked; saveFriends(); };
 $('fAdd').onclick = () => { sfx.click(); if (addFriend($('fCode').value, $('fName').value.trim().slice(0, 16))) { $('fCode').value = ''; $('fName').value = ''; renderFriends(); } else mpStatus('Arkadaş kodu 6 karakter olmalı (ör. AB3KZ9)', true); };
 $('mpJoin').onclick = () => {
@@ -2035,7 +2109,7 @@ $('mpJoin').onclick = () => {
 };
 $('mpGo').onclick = () => {
   if (!NET.host) return;
-  sfx.click(); NET.started = true; if (readSave(SERVER_KEY) && loadGame()) { showOnly('shop'); flashMsg('Sunucu kaydı yüklendi — ' + (S.wave + 1) + '. dalgadan devam'); } else { resetGame(); startWave(); } lobbyBroadcast();
+  sfx.click(); NET.started = true; if (readSave(skey()) && loadGame()) { showOnly('shop'); flashMsg('Sunucu kaydı yüklendi — ' + (S.wave + 1) + '. dalgadan devam'); } else { resetGame(); startWave(); } lobbyBroadcast();
 };
 $('mpBack').onclick = () => { sfx.click(); closeMpPanel(); };
 $('mpLeave').onclick = () => { sfx.click(); leaveMp(); };
@@ -2178,6 +2252,8 @@ loadAll(p => ($('loadBar').style.width = (p * 100) + '%')).then(() => loadChars(
   $('loading').classList.add('hide'); setTimeout(() => $('loading').classList.add('gone'), 700); $('menuBest').textContent = S.best;
   S.mode = 'menu'; showOnly('menu'); resetGame();
   $('kingName').value = S.king; applyKing(); refreshMenu();
+  if (location.hash.includes('mppanel')) { if (SRVS.length < 2) { SRVS.push({ code: 'TEST', name: 'Hafta sonu sunucusu' }); } openMpPanel(); }
+  if (location.hash.includes('mpclose')) { setTimeout(() => closeServer(), 30000); setTimeout(() => console.log('MPH CLOSED ' + JSON.stringify({ on: NET.on, st: $('mpStatus').textContent })), 32000); setTimeout(() => openServer(SRVS[0]), 36000); setTimeout(() => console.log('MPH REOPEN ' + JSON.stringify({ on: NET.on, host: NET.host, code: NET.code })), 42000); }
   // çok oyunculu test kipi: #mphost=KOD / #mpjoin=KOD
   const mh = location.hash.match(/mphost=(\w{4})/), mj = location.hash.match(/mpjoin=(\w{4})/);
   if (mh || mj) {
